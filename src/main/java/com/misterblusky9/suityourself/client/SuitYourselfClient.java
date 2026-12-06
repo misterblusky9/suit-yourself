@@ -1,0 +1,39 @@
+package com.misterblusky9.suityourself.client;
+
+import com.misterblusky9.pym.api.Hosted;
+import com.misterblusky9.pym.api.client.Mirrors;
+import com.misterblusky9.suityourself.SuitYourself;
+import com.misterblusky9.suityourself.compat.Compat;
+import com.misterblusky9.suityourself.compat.WornHats;
+import com.misterblusky9.suityourself.compat.accessories.AccessoriesRenderers;
+import com.misterblusky9.suityourself.compat.create.CreateHatsClient;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+
+@Mod(value = SuitYourself.MOD_ID, dist = Dist.CLIENT)
+public final class SuitYourselfClient {
+    public SuitYourselfClient(IEventBus modBus) {
+        modBus.addListener(SpinIndicatorParticle::register);
+        modBus.addListener(HatStandRenderer::register);
+        modBus.addListener(HatStandRenderer::registerDummyHead);
+        modBus.addListener(HatRendering::addLayers);
+        modBus.addListener(HatStandItemRenderer::wrap);
+        if (WornHats.ACCESSORIES) modBus.addListener(AccessoriesRenderers::register);
+        if (Compat.CREATE) CreateHatsClient.register(modBus);
+
+        Hosted.wornBy(BuildMirrors::wornBy);
+        Mirrors.pickable(BuildMirrors::seatable);
+        NeoForge.EVENT_BUS.addListener(HatFirstPersonRenderer::render);
+        NeoForge.EVENT_BUS.addListener(HatFacePick::render);
+        NeoForge.EVENT_BUS.addListener(HatFacePick::suppressVanilla);
+        NeoForge.EVENT_BUS.addListener(HatStandOutline::render);
+        NeoForge.EVENT_BUS.addListener(HatStandNameTooltip::onTooltip);
+        NeoForge.EVENT_BUS.addListener(BuildMirrors::tick);
+        NeoForge.EVENT_BUS.addListener(BuildMirrors::clear);
+        NeoForge.EVENT_BUS.addListener(HatStandWrenchInput::onInteraction);
+        NeoForge.EVENT_BUS.addListener(HatStandWrenchInput::onClientTick);
+        NeoForge.EVENT_BUS.addListener(DummyHeadHaunting::onClientTick);
+    }
+}

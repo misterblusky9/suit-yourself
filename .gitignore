@@ -1,0 +1,9 @@
+.gradle/
+build/
+runs/
+.idea/
+*.iml
+logs/
+*.zip
+src/gametest/
+*.patch

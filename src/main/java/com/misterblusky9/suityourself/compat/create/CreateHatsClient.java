@@ -1,0 +1,50 @@
+package com.misterblusky9.suityourself.compat.create;
+
+import com.misterblusky9.suityourself.api.client.HatClientExtension;
+import com.misterblusky9.suityourself.item.ModItems;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.simibubi.create.content.equipment.armor.CardboardArmorStealthOverlay;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import org.joml.Vector3dc;
+
+import java.util.UUID;
+
+public final class CreateHatsClient implements HatClientExtension {
+    public static void register(IEventBus modBus) {
+        HatClientExtension.register(new CreateHatsClient());
+        modBus.addListener((RegisterClientExtensionsEvent event) ->
+                event.registerItem(new CardboardArmorStealthOverlay(), ModItems.SKULL_CAP.get()));
+    }
+
+    @Override
+    public void mirrored(UUID token, CompoundTag mirror) {
+        HatNativeContraptionRender.accept(token, mirror.getCompound("native_contraptions"));
+    }
+
+    @Override
+    public void forget(UUID token) {
+        HatNativeContraptionRender.forget(token);
+    }
+
+    @Override
+    public void clear() {
+        HatNativeContraptionRender.clear();
+    }
+
+    @Override
+    public boolean hides(UUID token, Entity entity) {
+        return HatNativeContraptionRender.drawnByPreview(token, entity);
+    }
+
+    @Override
+    public void draw(UUID token, ClientSubLevel part, Vector3dc origin, PoseStack pose, MultiBufferSource buffers, int light) {
+        HatNativeContraptionRender.draw(token, part, origin, pose, buffers, light);
+    }
+
+    private CreateHatsClient() {}
+}

@@ -1,0 +1,30 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.misterblusky9.suityourself.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BatAccessor",
+    "CreativeHatArmorStandMixin",
+    "HatItemFireproofMixin",
+    "HatLightningRodMixin",
+    "HatStackFireproofMixin",
+    "HatStandAnvilNameMixin",
+    "HatStandClipMixin",
+    "sable.HatDummyProtectionMixin",
+    "sable.SubLevelAssemblyDummyMixin"
+  ],
+  "client": [
+    "client.HatFacePickMixin",
+    "client.HatFacePlaceMixin",
+    "client.HatHeadLayerMixin",
+    "client.HatItemRenderMixin",
+    "client.HatNameColourMixin",
+    "client.HatSkinLayerMixin",
+    "client.HatWornRenderMixin",
+    "client.PinheadCameraMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

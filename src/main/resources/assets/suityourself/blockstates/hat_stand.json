@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": {"model": "suityourself:block/hat_stand"},
+    "facing=east": {"model": "suityourself:block/hat_stand", "y": 90},
+    "facing=south": {"model": "suityourself:block/hat_stand", "y": 180},
+    "facing=west": {"model": "suityourself:block/hat_stand", "y": 270}
+  }
+}

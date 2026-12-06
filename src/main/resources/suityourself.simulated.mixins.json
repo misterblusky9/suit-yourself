@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.misterblusky9.suityourself.compat.simulated.mixin",
+  "plugin": "com.misterblusky9.suityourself.compat.simulated.SimulatedMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PhysicsAssemblerHostedHatMixin"
+  ],
+  "client": [
+    "HoneyGlueWearOutlinesMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
