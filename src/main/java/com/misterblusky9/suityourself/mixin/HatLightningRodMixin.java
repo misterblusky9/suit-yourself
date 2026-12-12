@@ -30,7 +30,7 @@ public abstract class HatLightningRodMixin {
             BlockPos head = BlockPos.containing(player.getX(), player.getBoundingBox().maxY, player.getZ());
             double distance = head.distSqr(near);
             if (distance > POCKET$ROD_RANGE || distance >= closest || !level.canSeeSky(head)) continue;
-            ServerSubLevel hat = CarriedBuilds.worn(player);
+            ServerSubLevel hat = CarriedBuilds.wornHat(player);
             if (hat == null || !HatAdvancements.contains(hat, Blocks.LIGHTNING_ROD)) continue;
             best = head;
             closest = distance;

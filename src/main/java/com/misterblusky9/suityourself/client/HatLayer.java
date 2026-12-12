@@ -3,6 +3,7 @@ package com.misterblusky9.suityourself.client;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.BuildSites;
+import com.misterblusky9.suityourself.compat.ragdolls.RagdollHats;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
@@ -25,6 +26,7 @@ public final class HatLayer<T extends LivingEntity, M extends EntityModel<T> & H
     @Override
     public void render(PoseStack pose, MultiBufferSource buffers, int light, T entity, float limbSwing,
                        float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+        if (RagdollHats.drawingOtherPart()) return;
         ClientSubLevel mirror = HatRendering.worn(entity);
         if (mirror == null) return;
         pose.pushPose();

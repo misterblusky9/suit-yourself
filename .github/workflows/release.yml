@@ -86,6 +86,7 @@ jobs:
             sable(required){modrinth:T9PomCSv}
             create(optional){modrinth:LNytGWDc}
             create-aeronautics(optional){modrinth:oWaK0Q19}
+            pocket(optional){modrinth:KbwNRCY7}
             curios(optional){modrinth:vvuO3ImH}
             accessories(optional){modrinth:jtmvUHXj}
             vista(optional){modrinth:zuARv1N7}

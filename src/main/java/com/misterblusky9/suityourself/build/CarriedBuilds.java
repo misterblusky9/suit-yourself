@@ -16,16 +16,22 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerListener;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
@@ -40,9 +46,9 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -53,7 +59,6 @@ import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
 public final class CarriedBuilds {
-    private static final int HOTBAR = 9;
     private static final double POP_SPEED = 6.0D;
     private static final double POP_TUMBLE = 4.0D;
 
@@ -74,23 +79,28 @@ public final class CarriedBuilds {
     private static int now;
 
     public static void keep(ServerLevel level, UUID token, BlockPos near, ItemStack stack, Consumer<ServerSubLevel> pose) {
-        keep(level, token, near, stack, pose, () -> {}, null);
+        keep(level, token, Bone.HEAD, near, stack, pose, () -> {}, null);
     }
 
     public static void keep(ServerLevel level, UUID token, BlockPos near, ItemStack stack, Consumer<ServerSubLevel> pose,
                             Runnable stamped) {
-        keep(level, token, near, stack, pose, stamped, null);
+        keep(level, token, Bone.HEAD, near, stack, pose, stamped, null);
     }
 
-    private static void keep(ServerPlayer player, UUID token, ItemStack stack, Consumer<ServerSubLevel> pose,
+    public static void keep(ServerLevel level, UUID token, Bone bone, BlockPos near, ItemStack stack,
+                            Consumer<ServerSubLevel> pose, Runnable stamped) {
+        keep(level, token, bone, near, stack, pose, stamped, null);
+    }
+
+    private static void keep(ServerPlayer player, UUID token, Bone bone, ItemStack stack, Consumer<ServerSubLevel> pose,
                              @Nullable ServerPlayer wearer) {
-        keep(player.serverLevel(), token, player.blockPosition(), stack, pose,
+        keep(player.serverLevel(), token, bone, player.blockPosition(), stack, pose,
                 () -> player.containerMenu.broadcastChanges(), wearer);
     }
 
-    private static void keep(ServerLevel level, UUID token, BlockPos near, ItemStack stack, Consumer<ServerSubLevel> pose,
-                             Runnable stamped, @Nullable ServerPlayer wearer) {
-        if (BuildSites.live(token) != null || !BuildSites.settle(level, token, stack)) {
+    private static void keep(ServerLevel level, UUID token, Bone bone, BlockPos near, ItemStack stack,
+                             Consumer<ServerSubLevel> pose, Runnable stamped, @Nullable ServerPlayer wearer) {
+        if (BuildSites.live(token) != null || !BuildSites.settle(level, token, stack, bone)) {
             BuildHostBlockEntity.strip(stack);
             return;
         }
@@ -110,7 +120,7 @@ public final class CarriedBuilds {
         if (live == null) {
             ServerSubLevel opened = BuildSites.load(level, token);
             if (opened == null) return;
-            BuildHostBlockEntity.stampEpoch(stack, BuildSites.claim(level, token));
+            Pieces.stampEpoch(stack, bone, BuildSites.claim(level, token));
             stamped.run();
             live = new Live(opened);
             LIVE.put(token, live);
@@ -193,30 +203,63 @@ public final class CarriedBuilds {
         }
     }
 
-    public static void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        ItemStack head = player.getItemBySlot(EquipmentSlot.HEAD);
+    private record Worn(ItemStack stack, PieceKind kind, @Nullable HumanoidArm arm) {}
+
+    private static List<Worn> wornPieces(LivingEntity wearer) {
+        List<Worn> worn = new ArrayList<>();
+        ItemStack head = wearer.getItemBySlot(EquipmentSlot.HEAD);
         if (BuildHostBlockEntity.token(head) == null) {
-            ItemStack cosmetic = WornHats.find(player);
+            ItemStack cosmetic = WornHats.find(wearer);
             if (cosmetic != null) head = cosmetic;
         }
-        UUID worn = BuildHostBlockEntity.token(head);
-        if (worn != null) {
-            Vector3d offset = BuildSites.offsetVector(head);
-            ItemStack headwear = head;
-            adoptCreator(player, headwear);
-            keep(player, worn, headwear,
-                    hat -> BuildSites.wear(hat.logicalPose(), hat, player, offset, headwear), player);
-            if (BuildHostBlockEntity.token(head) == null) worn = null;
+        if (Pieces.any(head)) worn.add(new Worn(head, PieceKind.HEAD, null));
+        ItemStack helmet = wearer.getItemBySlot(EquipmentSlot.HEAD);
+        if (helmet != head && Pieces.any(helmet)) worn.add(new Worn(helmet, PieceKind.HEAD, null));
+        for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+                EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+            ItemStack stack = wearer.getItemBySlot(slot);
+            PieceKind kind = PieceKind.wornFrom(slot, stack);
+            if (kind == null || !Pieces.any(stack)) continue;
+            HumanoidArm arm = slot == EquipmentSlot.MAINHAND ? wearer.getMainArm()
+                    : slot == EquipmentSlot.OFFHAND ? wearer.getMainArm().getOpposite() : null;
+            worn.add(new Worn(stack, kind, arm));
         }
-        Live wornLive = worn == null ? null : LIVE.get(worn);
-        HatAdvancements.worn(player, worn,
-                wornLive != null && wornLive.hat.getLevel() == player.serverLevel() ? wornLive.hat : null, head);
-        ItemStack wornStack = worn == null ? ItemStack.EMPTY : head;
-        for (EquipmentSlot slot : EquipmentSlot.values()) carry(player, player.getItemBySlot(slot), wornStack);
-        for (int i = 0; i < HOTBAR; i++) carry(player, player.getInventory().getItem(i), wornStack);
-        WornHats.forEach(player, stack -> carry(player, stack, wornStack));
+        return worn;
+    }
+
+    public static void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        WearerRig.track(player);
+        UUID wornHat = null;
+        ItemStack hatStack = ItemStack.EMPTY;
+        List<ServerSubLevel> hardPoints = new ArrayList<>();
+        for (Worn piece : wornPieces(player)) {
+            ItemStack stack = piece.stack();
+            adoptCreator(player, stack);
+            for (Bone bone : piece.kind().bones()) {
+                UUID token = Pieces.token(stack, bone);
+                if (token == null) continue;
+                Vector3d offset = vector(Pieces.offset(stack, bone));
+                keep(player, token, bone, stack,
+                        hat -> BuildSites.wear(hat.logicalPose(), hat, player, offset, stack, bone, piece.arm()), player);
+                Live live = LIVE.get(token);
+                if (bone.spot() && live != null && live.stack == stack) hardPoints.add(live.hat);
+            }
+            if (piece.kind() == PieceKind.HEAD && BuildHostBlockEntity.token(stack) != null) {
+                wornHat = BuildHostBlockEntity.token(stack);
+                hatStack = stack;
+            }
+        }
+        HardPointPush.apply(player, hardPoints);
+        Live wornLive = wornHat == null ? null : LIVE.get(wornHat);
+        HatAdvancements.worn(player, wornHat,
+                wornLive != null && wornLive.hat.getLevel() == player.serverLevel() ? wornLive.hat : null,
+                hatStack.isEmpty() ? player.getItemBySlot(EquipmentSlot.HEAD) : hatStack);
         if (LISTENED.putIfAbsent(player.inventoryMenu, Boolean.TRUE) == null) listen(player);
+    }
+
+    private static Vector3d vector(int[] offset) {
+        return new Vector3d(offset[0], offset[1], offset[2]);
     }
 
     private static void listen(ServerPlayer player) {
@@ -233,37 +276,32 @@ public final class CarriedBuilds {
     }
 
     private static void arrived(ServerPlayer player, ItemStack stack) {
-        UUID token = BuildHostBlockEntity.token(stack);
-        if (token == null) return;
-        BuildSites.settle(player.serverLevel(), token, stack);
+        List<Bone> bones = Pieces.built(stack);
+        if (bones.isEmpty()) return;
+        for (Bone bone : bones) BuildSites.settle(player.serverLevel(), Pieces.token(stack, bone), stack, bone);
         adoptCreator(player, stack);
     }
 
     private static void adoptCreator(ServerPlayer player, ItemStack stack) {
-        if (BuildHostBlockEntity.token(stack) != null && BuildHostBlockEntity.creator(stack) == null)
-            BuildHostBlockEntity.stampCreator(stack, player.getGameProfile().getName());
-    }
-
-    private static void carry(ServerPlayer player, ItemStack stack, ItemStack worn) {
-        UUID token = BuildHostBlockEntity.token(stack);
-        if (token == null || stack == worn) return;
-        adoptCreator(player, stack);
-        keep(player, token, stack, hat -> BuildSites.hold(hat,
-                new Vector3d(player.getX(), player.getY() + player.getBbHeight() * 0.5, player.getZ()),
-                new Quaterniond().rotateY(Math.toRadians(180.0 - player.getYRot())), stack), null);
+        for (Bone bone : Pieces.built(stack)) {
+            if (Pieces.creator(stack, bone) == null) Pieces.stampCreator(stack, bone, player.getGameProfile().getName());
+        }
     }
 
     public static void onEquipmentChange(LivingEquipmentChangeEvent event) {
         LivingEntity entity = event.getEntity();
         if (entity instanceof Player || !(entity.level() instanceof ServerLevel level)) return;
         ItemStack stack = event.getTo();
-        UUID token = BuildHostBlockEntity.token(stack);
-        if (token == null) return;
-        Live live = LIVE.get(token);
-        boolean carried = live != null && live.kept >= now - 1 && live.stack != stack
-                && token.equals(BuildHostBlockEntity.token(live.stack));
-        if (carried || BuildSites.live(token) != null || !BuildSites.current(level, token, stack))
-            BuildHostBlockEntity.strip(stack);
+        for (Bone bone : Pieces.built(stack)) {
+            UUID token = Pieces.token(stack, bone);
+            Live live = LIVE.get(token);
+            boolean carried = live != null && live.kept >= now - 1 && live.stack != stack
+                    && token.equals(Pieces.token(live.stack, bone));
+            if (carried || BuildSites.live(token) != null || !BuildSites.current(level, token, stack, bone)) {
+                BuildHostBlockEntity.strip(stack);
+                return;
+            }
+        }
     }
 
     public static void onJump(LivingEvent.LivingJumpEvent event) {
@@ -314,15 +352,43 @@ public final class CarriedBuilds {
         now++;
     }
 
-    public static @Nullable ServerSubLevel worn(ServerPlayer player) {
-        ItemStack head = player.getItemBySlot(EquipmentSlot.HEAD);
-        if (BuildHostBlockEntity.token(head) == null) {
-            ItemStack cosmetic = WornHats.find(player);
-            if (cosmetic != null) head = cosmetic;
+    public static List<ServerSubLevel> worn(ServerPlayer player) {
+        List<ServerSubLevel> worn = new ArrayList<>();
+        for (Worn piece : wornPieces(player)) {
+            for (Bone bone : piece.kind().bones()) {
+                UUID token = Pieces.token(piece.stack(), bone);
+                Live live = token == null ? null : LIVE.get(token);
+                if (live != null && !live.hat.isRemoved() && live.hat.getLevel() == player.serverLevel())
+                    worn.add(live.hat);
+            }
         }
-        UUID token = BuildHostBlockEntity.token(head);
-        Live live = token == null ? null : LIVE.get(token);
-        return live != null && live.hat.getLevel() == player.serverLevel() ? live.hat : null;
+        return worn;
+    }
+
+    public static @Nullable ServerSubLevel wornHat(ServerPlayer player) {
+        for (Worn piece : wornPieces(player)) {
+            if (piece.kind() != PieceKind.HEAD) continue;
+            UUID token = BuildHostBlockEntity.token(piece.stack());
+            Live live = token == null ? null : LIVE.get(token);
+            return live != null && live.hat.getLevel() == player.serverLevel() ? live.hat : null;
+        }
+        return null;
+    }
+
+    public static boolean wears(LivingEntity wearer, java.util.function.Predicate<BlockState> test) {
+        for (Live live : LIVE.values()) {
+            if (live.wearer != wearer || live.hat.isRemoved()) continue;
+            for (ServerSubLevel part : parts(live.hat)) {
+                var bounds = part.getPlot().getBoundingBox();
+                if (bounds == null || bounds == dev.ryanhcode.sable.companion.math.BoundingBox3i.EMPTY) continue;
+                for (BlockPos pos : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(),
+                        bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
+                    BlockState state = part.getLevel().getBlockState(pos);
+                    if (!state.isAir() && !state.is(ModBlocks.HAT_DUMMY.get()) && test.test(state)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static void close(UUID token) {
@@ -342,7 +408,10 @@ public final class CarriedBuilds {
         HatStorage storage = HatStorage.getOrLoad(hat.getLevel());
         if (!storage.contains(token)) return;
         storage.edit(token, saved -> {
-            if (changed(hat)) saved.put("plot", hat.getPlot().save());
+            if (changed(hat) || saved.contains(BuildSites.LINKED)) {
+                saved.put("plot", hat.getPlot().save());
+                saved.remove(BuildSites.LINKED);
+            }
             BuildSites.storeRiders(saved, hat);
             SuitYourselfApi.each(extension -> extension.store(saved, hat));
         });
@@ -360,6 +429,7 @@ public final class CarriedBuilds {
 
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         if (!wornAt(event.getLevel(), event.getPos())) return;
+        if (wearerAt(event.getLevel(), event.getPos(), event.getEntity())) return;
         BlockState state = event.getLevel().getBlockState(event.getPos());
         if (SuitYourselfApi.any(extension -> extension.isSeat(state))
                 && !event.getEntity().isSecondaryUseActive() && DyeColor.getColor(event.getItemStack()) == null) {
@@ -372,6 +442,30 @@ public final class CarriedBuilds {
 
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         if (wornAt(event.getLevel(), event.getPos())) event.setCanceled(true);
+    }
+
+    public static final TagKey<Block> WEARER_USABLE =
+            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(com.misterblusky9.suityourself.SuitYourself.MOD_ID, "wearer_usable"));
+
+    public static void onWearerUse(PlayerInteractEvent.RightClickBlock event) {
+        Level level = event.getLevel();
+        Player player = event.getEntity();
+        if (player.isSpectator() || !wornAt(level, event.getPos()) || !wearerAt(level, event.getPos(), player)) return;
+        event.setCanceled(true);
+        BlockState state = level.getBlockState(event.getPos());
+        if (event.getHand() != InteractionHand.MAIN_HAND || !state.is(WEARER_USABLE)) {
+            event.setCancellationResult(InteractionResult.PASS);
+            return;
+        }
+        event.setCancellationResult(state.useWithoutItem(level, player, event.getHitVec()));
+    }
+
+    private static boolean wearerAt(Level level, BlockPos pos, Player player) {
+        if (level.isClientSide())
+            return com.misterblusky9.suityourself.client.BuildMirrors.wearerOf(Sable.HELPER.getContaining(level, pos)) == player;
+        ServerSubLevel root = rootHat(Sable.HELPER.getContaining(level, pos));
+        Live live = root == null ? null : live(root);
+        return live != null && live.wearer == player;
     }
 
     private static boolean wornAt(Level level, BlockPos pos) {
@@ -408,7 +502,7 @@ public final class CarriedBuilds {
         return false;
     }
 
-    private static @Nullable ServerSubLevel rootHat(@Nullable dev.ryanhcode.sable.sublevel.SubLevel subLevel) {
+    static @Nullable ServerSubLevel rootHat(@Nullable dev.ryanhcode.sable.sublevel.SubLevel subLevel) {
         if (!(subLevel instanceof ServerSubLevel at)) return null;
         Set<ServerSubLevel> seen = new HashSet<>();
         while (at != null && seen.add(at)) {

@@ -1,12 +1,14 @@
 package com.misterblusky9.suityourself.client;
 
-import com.misterblusky9.suityourself.api.client.HatClientExtension;
+import com.misterblusky9.suityourself.api.client.SuitClientExtension;
 import com.misterblusky9.suityourself.SuitYourself;
 import com.misterblusky9.suityourself.block.HatStandBlock;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
+import com.misterblusky9.suityourself.build.Bone;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.BuildSites;
 import com.misterblusky9.suityourself.compat.WornHats;
+import com.misterblusky9.suityourself.item.HardPointItem;
 import com.misterblusky9.suityourself.item.ModDataComponents;
 import com.misterblusky9.suityourself.item.ModItems;
 import com.misterblusky9.pym.api.client.Portrait;
@@ -44,6 +46,9 @@ import org.joml.Vector3f;
 
 public final class HatRendering {
     private static final float PLOT_BLOCK = 1.0F / 16.0F;
+    private static final double HARD_POINT_HALF = 0.5;
+    private static final double HARD_POINT_REACH = 0.75;
+    private static final float HARD_POINT_FIT = (float) (HARD_POINT_HALF / 0.3);
     private static final float HEADWEAR_SIZE = 8.2F;
     private static final double HEADWEAR_REACH = 4.0;
     private static final float CAMERA_PULL = 0.9995F;
@@ -154,14 +159,14 @@ public final class HatRendering {
     private static void drawParts(@Nullable UUID token, ClientSubLevel mirror, Vector3d head, HatStandBlockEntity.NameEgg egg,
                                   PoseStack pose, MultiBufferSource buffers, int light, int overlay, float partialTick) {
         if (egg == HatStandBlockEntity.NameEgg.MELONS) {
-            HatClientExtension.each(extension -> extension.egg(egg, mirror));
+            SuitClientExtension.each(extension -> extension.egg(egg, mirror));
             if (token != null) for (BuildMirrors.Rider rider : BuildMirrors.riders(token))
-                HatClientExtension.each(extension -> extension.egg(egg, rider.mirror()));
+                SuitClientExtension.each(extension -> extension.egg(egg, rider.mirror()));
         }
         boolean rootDrawn = Portrait.draw(mirror, head, pose, buffers, light, overlay,
-                entity -> token != null && HatClientExtension.hidesAny(token, entity));
+                entity -> token != null && SuitClientExtension.hidesAny(token, entity));
         if (rootDrawn && token != null)
-            HatClientExtension.each(extension -> extension.draw(token, mirror, head, pose, buffers, light));
+            SuitClientExtension.each(extension -> extension.draw(token, mirror, head, pose, buffers, light));
         if (rootDrawn && HatWool.changes(egg))
             HatWool.draw(egg, mirror, head, pose, buffers, light, overlay, partialTick);
         if (token == null) return;
@@ -173,9 +178,9 @@ public final class HatRendering {
             pose.mulPose(new Quaternionf(relative.orientation()));
             pose.scale((float) relative.scale().x(), (float) relative.scale().y(), (float) relative.scale().z());
             boolean childDrawn = Portrait.draw(rider.mirror(), relative.rotationPoint(), pose, buffers, light, overlay,
-                    entity -> HatClientExtension.hidesAny(token, entity));
+                    entity -> SuitClientExtension.hidesAny(token, entity));
             if (childDrawn)
-                HatClientExtension.each(extension -> extension.draw(token, rider.mirror(), relative.rotationPoint(),
+                SuitClientExtension.each(extension -> extension.draw(token, rider.mirror(), relative.rotationPoint(),
                         pose, buffers, light));
             if (childDrawn && HatWool.changes(egg))
                 HatWool.draw(egg, rider.mirror(), relative.rotationPoint(), pose, buffers, light, overlay, partialTick);
@@ -185,6 +190,10 @@ public final class HatRendering {
 
     public static boolean renderItem(ItemStack stack, ItemDisplayContext context, boolean leftHand, PoseStack pose,
                                      MultiBufferSource buffers, int light, int overlay) {
+        if (ArmorItemRendering.renderItem(stack, context, leftHand, pose, buffers, light, overlay)) return true;
+        if (stack.getItem() instanceof HardPointItem)
+            return stack.getOrDefault(ModDataComponents.CUSTOM_SPRITE.get(), true)
+                    && renderHardPoint(stack, context, leftHand, pose, buffers, light, overlay);
         if (!HatStandBlock.isHeadwear(stack)) return false;
         if (context != ItemDisplayContext.HEAD && !stack.getOrDefault(ModDataComponents.CUSTOM_SPRITE.get(), true))
             return false;
@@ -235,6 +244,10 @@ public final class HatRendering {
 
     public static boolean renderOnDepot(ItemStack stack, int angle, PoseStack pose, MultiBufferSource buffers,
                                         int light, int overlay) {
+        if (ArmorItemRendering.renderOnDepot(stack, angle, pose, buffers, light)) return true;
+        if (stack.getItem() instanceof HardPointItem)
+            return stack.getOrDefault(ModDataComponents.CUSTOM_SPRITE.get(), true)
+                    && hardPointOnDepot(stack, angle, pose, buffers, light, overlay);
         if (!HatStandBlock.isHeadwear(stack)) return false;
         if (!stack.getOrDefault(ModDataComponents.CUSTOM_SPRITE.get(), true)) return false;
         ClientSubLevel mirror = BuildMirrors.get(stack);
@@ -259,6 +272,74 @@ public final class HatRendering {
         return true;
     }
 
+    private static @Nullable ClientSubLevel hardPointMirror(ItemStack stack) {
+        ClientSubLevel mirror = BuildMirrors.get(stack);
+        if (mirror == null) mirror = BuildMirrors.interim(stack);
+        return mirror == null || mirror.getPlot().getBoundingBox() == null ? null : mirror;
+    }
+
+    private static Vector3d hardPointAnchor(ClientSubLevel mirror, ItemStack stack) {
+        return BuildSites.rotationPoint(mirror, Bone.HARD_POINT, BuildSites.offsetVector(stack), stack);
+    }
+
+    private static double[] hardPointBounds(ClientSubLevel mirror, Vector3d anchor) {
+        BoundingBox3ic bounds = mirror.getPlot().getBoundingBox();
+        return new double[] {
+                Math.min(bounds.minX(), anchor.x - HARD_POINT_HALF), Math.min(bounds.minY(), anchor.y - HARD_POINT_HALF),
+                Math.min(bounds.minZ(), anchor.z - HARD_POINT_HALF), Math.max(bounds.maxX() + 1, anchor.x + HARD_POINT_HALF),
+                Math.max(bounds.maxY() + 1, anchor.y + HARD_POINT_HALF),
+                Math.max(bounds.maxZ() + 1, anchor.z + HARD_POINT_REACH)};
+    }
+
+    private static boolean renderHardPoint(ItemStack stack, ItemDisplayContext context, boolean leftHand,
+                                           PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        ClientSubLevel mirror = hardPointMirror(stack);
+        if (mirror == null) return BuildMirrors.pending(stack) && BuildMirrors.get(stack) == null;
+        Vector3d anchor = hardPointAnchor(mirror, stack);
+        double[] box = hardPointBounds(mirror, anchor);
+        Vector3d frame = new Vector3d((box[0] + box[3]) / 2.0, (box[1] + box[4]) / 2.0, (box[2] + box[5]) / 2.0);
+        pose.pushPose();
+        HatSlotFit.apply(pose, context, leftHand, mirror, anchor, frame, false, HARD_POINT_FIT);
+        ClientHooks.handleCameraTransforms(pose,
+                Minecraft.getInstance().getItemRenderer().getItemModelShaper().getItemModel(Items.PLAYER_HEAD),
+                context, leftHand);
+        pose.translate(0.0F, -0.25F, 0.0F);
+        pose.mulPose(Axis.YP.rotationDegrees(180.0F));
+        pose.scale(PLOT_BLOCK, PLOT_BLOCK, PLOT_BLOCK);
+        drawHardPoint(stack, mirror, anchor, frame, pose, buffers, light, overlay);
+        pose.popPose();
+        return true;
+    }
+
+    private static boolean hardPointOnDepot(ItemStack stack, int angle, PoseStack pose, MultiBufferSource buffers,
+                                            int light, int overlay) {
+        ClientSubLevel mirror = hardPointMirror(stack);
+        if (mirror == null) return BuildMirrors.pending(stack) && BuildMirrors.get(stack) == null;
+        Vector3d anchor = hardPointAnchor(mirror, stack);
+        double[] box = hardPointBounds(mirror, anchor);
+        float scale = (float) HardPointItem.SCALE;
+        pose.pushPose();
+        pose.mulPose(Axis.YP.rotationDegrees(angle));
+        pose.scale(scale, scale, scale);
+        pose.translate(0.0, anchor.y - box[1], 0.0);
+        drawHardPoint(stack, mirror, anchor, anchor, pose, buffers, light, overlay);
+        pose.popPose();
+        return true;
+    }
+
+    private static void drawHardPoint(ItemStack stack, ClientSubLevel mirror, Vector3d anchor, Vector3d frame,
+                                      PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        pose.pushPose();
+        pose.translate(anchor.x - frame.x, anchor.y - frame.y, anchor.z - frame.z);
+        HardPointModel.draw(pose, buffers, light, overlay);
+        pose.popPose();
+        pose.pushPose();
+        pullToCamera(pose);
+        drawHat(BuildHostBlockEntity.token(stack), mirror, frame, HatStandBlockEntity.NameEgg.NONE, stack.hasFoil(),
+                pose, buffers, light, overlay, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false));
+        pose.popPose();
+    }
+
     public static void addLayers(EntityRenderersEvent.AddLayers event) {
         for (PlayerSkin.Model skin : event.getSkins()) {
             if (event.getSkin(skin) instanceof LivingEntityRenderer<?, ?> renderer) addLayer(renderer);
@@ -271,6 +352,7 @@ public final class HatRendering {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static void addLayer(LivingEntityRenderer renderer) {
         if (renderer.getModel() instanceof HeadedModel) renderer.addLayer(new HatLayer(renderer));
+        if (renderer.getModel() instanceof net.minecraft.client.model.HumanoidModel) renderer.addLayer(new SuitLayer(renderer));
     }
 
     private HatRendering() {}

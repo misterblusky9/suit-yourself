@@ -28,9 +28,18 @@ public final class ModItems {
     public static final DeferredItem<HatStandItem> TALL_HAT_STAND = ITEMS.register(
             "tall_hat_stand", () -> new HatStandItem(ModBlocks.TALL_HAT_STAND.get(), new Item.Properties()));
 
+    public static final DeferredItem<MannequinItem> MANNEQUIN = ITEMS.register(
+            "mannequin", () -> new MannequinItem(ModBlocks.MANNEQUIN.get(), new Item.Properties()));
+
     public static final DeferredItem<StandingAndWallBlockItem> DUMMY_HEAD = ITEMS.register(
             "dummy_head", () -> new StandingAndWallBlockItem(ModBlocks.DUMMY_HEAD.get(), ModBlocks.DUMMY_WALL_HEAD.get(),
                     new Item.Properties(), Direction.DOWN));
+
+    public static final DeferredItem<Item> WRENCH = ITEMS.register(
+            "wrench", () -> new Item(new Item.Properties().stacksTo(1)));
+
+    public static final DeferredItem<HardPointItem> HARD_POINT = ITEMS.register(
+            "hard_point", () -> new HardPointItem(new Item.Properties()));
 
     public static final DeferredHolder<ArmorMaterial, ArmorMaterial> SKULL_CAP_MATERIAL = ARMOR_MATERIALS.register(
             "skull_cap", () -> {
@@ -50,6 +59,34 @@ public final class ModItems {
                     return ItemAttributeModifiers.EMPTY;
                 }
             });
+
+    public static final DeferredHolder<ArmorMaterial, ArmorMaterial> FLIGHT_HARNESS_MATERIAL = ARMOR_MATERIALS.register(
+            "flight_harness", () -> {
+                ArmorMaterial leather = ArmorMaterials.LEATHER.value();
+                return new ArmorMaterial(new EnumMap<>(leather.defense()), leather.enchantmentValue(),
+                        leather.equipSound(), leather.repairIngredient(),
+                        List.of(new ArmorMaterial.Layer(SuitYourself.id("flight_harness"), "", true),
+                                new ArmorMaterial.Layer(SuitYourself.id("flight_harness"), "_overlay", false)),
+                        leather.toughness(), leather.knockbackResistance());
+            });
+
+    public static final DeferredItem<FlightHarnessItem> FLIGHT_HARNESS = ITEMS.register(
+            "flight_harness", () -> new FlightHarnessItem(FLIGHT_HARNESS_MATERIAL,
+                    new Item.Properties().durability(ArmorItem.Type.CHESTPLATE.getDurability(5))));
+
+    public static final DeferredHolder<ArmorMaterial, ArmorMaterial> PHYSICS_HARNESS_MATERIAL = ARMOR_MATERIALS.register(
+            "physics_harness", () -> {
+                ArmorMaterial leather = ArmorMaterials.LEATHER.value();
+                return new ArmorMaterial(new EnumMap<>(leather.defense()), leather.enchantmentValue(),
+                        leather.equipSound(), leather.repairIngredient(),
+                        List.of(new ArmorMaterial.Layer(SuitYourself.id("physics_harness"), "", true),
+                                new ArmorMaterial.Layer(SuitYourself.id("physics_harness"), "_overlay", false)),
+                        leather.toughness(), leather.knockbackResistance());
+            });
+
+    public static final DeferredItem<PhysicsHarnessItem> PHYSICS_HARNESS = ITEMS.register(
+            "physics_harness", () -> new PhysicsHarnessItem(PHYSICS_HARNESS_MATERIAL,
+                    new Item.Properties().durability(ArmorItem.Type.CHESTPLATE.getDurability(5))));
 
     private ModItems() {}
 }

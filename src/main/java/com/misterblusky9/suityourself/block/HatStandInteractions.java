@@ -2,6 +2,8 @@ package com.misterblusky9.suityourself.block;
 
 import com.misterblusky9.suityourself.api.SuitYourselfApi;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
+import com.misterblusky9.suityourself.build.PieceKind;
+import com.misterblusky9.suityourself.build.Pieces;
 import com.misterblusky9.suityourself.item.ModDataComponents;
 import dev.ryanhcode.sable.Sable;
 import com.misterblusky9.suityourself.build.BuildSites;
@@ -35,8 +37,9 @@ public final class HatStandInteractions {
             return;
         }
         ItemStack stack = event.getItemStack();
-        if (!HatStandBlock.isHeadwear(stack)
-                || stack.getItem() instanceof BlockItem && BuildHostBlockEntity.token(stack) == null) return;
+        PieceKind kind = PieceKind.of(stack);
+        if (kind == null || kind == PieceKind.HAND
+                || stack.getItem() instanceof BlockItem && !Pieces.any(stack)) return;
         SubLevel subLevel = Sable.HELPER.getContaining(level, event.getPos());
         if (subLevel == null || !level.getBlockState(subLevel.getPlot().getCenterBlock())
                 .is(ModBlocks.HAT_DUMMY.get())) return;
@@ -51,7 +54,7 @@ public final class HatStandInteractions {
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
         Player player = event.getEntity();
         ItemStack stack = event.getItemStack();
-        if (!player.isCreative() || BuildHostBlockEntity.token(stack) == null) return;
+        if (!player.isCreative() || !BuildHostBlockEntity.hasHat(stack)) return;
         EquipmentSlot slot = player.getEquipmentSlotForItem(stack);
         if (!slot.isArmor() || !player.canUseSlot(slot)) return;
         ItemStack worn = player.getItemBySlot(slot);
@@ -74,7 +77,8 @@ public final class HatStandInteractions {
         ItemStack hat = event.getLeft();
         ItemStack target = event.getRight();
         if (!transfersHat(hat, target)) return;
-        ItemStack result = BuildHostBlockEntity.withHatOf(hat, target);
+        ItemStack result = Pieces.withMountsOf(hat, HatStandBlock.isHeadwear(hat) && BuildHostBlockEntity.token(hat) != null
+                ? BuildHostBlockEntity.withHatOf(hat, target) : target);
         copyLayer(ModDataComponents.SKIN_LAYER.get(), hat, result);
         copyLayer(ModDataComponents.HEADWEAR_LAYER.get(), hat, result);
         if (HatStandBlockEntity.firstPersonRendered(hat)) result.set(ModDataComponents.FIRST_PERSON_RENDERED.get(), true);
@@ -91,6 +95,7 @@ public final class HatStandInteractions {
         ItemStack hat = event.getLeft();
         if (player.level().isClientSide || !transfersHat(hat, event.getRight())) return;
         ItemStack stripped = BuildHostBlockEntity.plain(hat);
+        Pieces.dropMounts(stripped);
         stripped.remove(ModDataComponents.SKIN_LAYER.get());
         stripped.remove(ModDataComponents.HEADWEAR_LAYER.get());
         stripped.remove(ModDataComponents.FIRST_PERSON_RENDERED.get());
@@ -100,9 +105,14 @@ public final class HatStandInteractions {
     }
 
     private static boolean transfersHat(ItemStack hat, ItemStack target) {
-        return hat.getCount() == 1 && HatStandBlock.isHeadwear(hat) && BuildHostBlockEntity.token(hat) != null
-                && !SuitYourselfApi.any(extension -> extension.sealed(hat))
-                && HatStandBlock.isHeadwear(target) && BuildHostBlockEntity.token(target) == null;
+        if (hat.getCount() != 1 || SuitYourselfApi.any(extension -> extension.sealed(hat))) return false;
+        PieceKind kind = PieceKind.of(hat);
+        boolean mounts = (kind == PieceKind.HEAD || kind == PieceKind.CHEST || kind == PieceKind.LEGS
+                || kind == PieceKind.FEET) && !Pieces.mounts(hat).isEmpty();
+        boolean built = HatStandBlock.isHeadwear(hat) && BuildHostBlockEntity.token(hat) != null;
+        if (!mounts && !built) return false;
+        if (built && (!HatStandBlock.isHeadwear(target) || BuildHostBlockEntity.token(target) != null)) return false;
+        return !mounts || PieceKind.of(target) == kind && Pieces.mounts(target).isEmpty();
     }
 
     private static void copyLayer(DataComponentType<Integer> type, ItemStack from, ItemStack to) {

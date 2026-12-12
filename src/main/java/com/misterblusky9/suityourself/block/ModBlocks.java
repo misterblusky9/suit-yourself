@@ -22,6 +22,10 @@ public final class ModBlocks {
             BLOCKS.register("tall_hat_stand", () -> new TallHatStandBlock(
                     BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS).noOcclusion()));
 
+    public static final DeferredHolder<Block, MannequinBlock> MANNEQUIN =
+            BLOCKS.register("mannequin", () -> new MannequinBlock(
+                    BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS).noOcclusion()));
+
     public static final DeferredHolder<Block, HatDummyBlock> HAT_DUMMY =
             BLOCKS.register("hat_dummy", () -> new HatDummyBlock(
                     BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS).strength(-1.0F, 3600000.0F)

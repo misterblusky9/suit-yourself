@@ -1,6 +1,7 @@
 package com.misterblusky9.suityourself.mixin;
 
 import com.misterblusky9.suityourself.block.HatStandBlock;
+import com.misterblusky9.suityourself.block.MannequinBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
@@ -18,6 +19,7 @@ public interface HatStandClipMixin {
                                                                  BlockState state) {
         BlockGetter level = (BlockGetter) this;
         if (state.getBlock() instanceof HatStandBlock block) return block.clip(level, start, end, pos, state, shape);
+        if (state.getBlock() instanceof MannequinBlock block) return block.clip(level, start, end, pos, state, shape);
         BlockHitResult hit = shape.clip(start, end, pos);
         if (hit == null) return null;
         BlockHitResult interaction = state.getInteractionShape(level, pos).clip(start, end, pos);

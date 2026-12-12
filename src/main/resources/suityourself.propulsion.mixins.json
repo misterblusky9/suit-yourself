@@ -1,0 +1,17 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.misterblusky9.suityourself.compat.propulsion.mixin",
+  "plugin": "com.misterblusky9.suityourself.compat.propulsion.PropulsionMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ThrusterFuelRateMixin",
+    "IonThrusterEnergyRateMixin",
+    "SolidFuelBurnRateMixin",
+    "RcsHydrazineDrainMixin",
+    "ThrusterPlumeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

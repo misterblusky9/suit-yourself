@@ -15,6 +15,6 @@ public abstract class CreativeHatArmorStandMixin {
     @WrapOperation(method = "swapItem", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/player/Player;hasInfiniteMaterials()Z"))
     private boolean suityourself$moveHat(Player player, Operation<Boolean> original, @Local(argsOnly = true) ItemStack stack) {
-        return BuildHostBlockEntity.token(stack) == null && original.call(player);
+        return !BuildHostBlockEntity.hasHat(stack) && original.call(player);
     }
 }

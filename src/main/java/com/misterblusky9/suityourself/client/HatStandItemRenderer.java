@@ -29,7 +29,7 @@ public final class HatStandItemRenderer extends BlockEntityWithoutLevelRenderer 
     }
 
     public static void wrap(ModelEvent.ModifyBakingResult event) {
-        for (String stand : new String[] {"hat_stand", "tall_hat_stand"}) {
+        for (String stand : new String[] {"hat_stand", "tall_hat_stand", "mannequin"}) {
             ModelResourceLocation id = ModelResourceLocation.inventory(SuitYourself.id(stand));
             BakedModel original = event.getModels().get(id);
             if (original != null) event.getModels().put(id, new Model(original));
@@ -64,12 +64,12 @@ public final class HatStandItemRenderer extends BlockEntityWithoutLevelRenderer 
         pose.popPose();
     }
 
-    private static final class Model extends BakedModelWrapper<BakedModel> {
+    static final class Model extends BakedModelWrapper<BakedModel> {
         private Model(BakedModel original) {
             super(original);
         }
 
-        private BakedModel original() {
+        BakedModel original() {
             return originalModel;
         }
 

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "D",
+    "A",
+    "A"
+  ],
+  "key": {
+    "D": {
+      "item": "suityourself:dummy_head"
+    },
+    "A": {
+      "item": "minecraft:armor_stand"
+    }
+  },
+  "result": {
+    "id": "suityourself:mannequin",
+    "count": 1
+  }
+}

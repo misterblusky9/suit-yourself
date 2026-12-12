@@ -1,8 +1,8 @@
 package com.misterblusky9.suityourself.compat.create;
 
 import com.misterblusky9.suityourself.advancement.HatAdvancements;
-import com.misterblusky9.suityourself.api.HatExtension;
-import com.misterblusky9.suityourself.api.HatSound;
+import com.misterblusky9.suityourself.api.SuitExtension;
+import com.misterblusky9.suityourself.api.SuitSound;
 import com.misterblusky9.suityourself.api.SuitYourselfApi;
 import com.misterblusky9.suityourself.build.HeadwearFit;
 import com.misterblusky9.suityourself.network.ModNetwork;
@@ -21,7 +21,7 @@ import net.neoforged.neoforge.fluids.FluidStack;
 
 import java.util.UUID;
 
-public final class CreateHats implements HatExtension {
+public final class CreateHats implements SuitExtension {
     private static final HeadwearFit CARDBOARD_HELMET = new HeadwearFit(11.0, 0.0);
     private static final HeadwearFit GOGGLES = new HeadwearFit(8.2, -0.40625);
 
@@ -29,8 +29,8 @@ public final class CreateHats implements HatExtension {
         SuitYourselfApi.register(new CreateHats());
         SuitYourselfApi.fit(stack -> AllItems.CARDBOARD_HELMET.isIn(stack) ? CARDBOARD_HELMET
                 : stack.getItem() instanceof GogglesItem ? GOGGLES : null);
-        HatSound.TURN.use(AllSoundEvents.SCROLL_VALUE::getMainEvent);
-        HatSound.ROTATE.use(AllSoundEvents.WRENCH_ROTATE::getMainEvent);
+        SuitSound.TURN.use(AllSoundEvents.SCROLL_VALUE::getMainEvent);
+        SuitSound.ROTATE.use(AllSoundEvents.WRENCH_ROTATE::getMainEvent);
         HatAdvancements.brews(blockEntity -> blockEntity instanceof FluidTankBlockEntity tank && tank.isController()
                 && tank.getWidth() >= FluidTankBlockEntity.getMaxSize()
                 && tank.getHeight() >= FluidTankBlockEntity.getMaxHeight()

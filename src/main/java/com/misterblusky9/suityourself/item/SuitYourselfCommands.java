@@ -2,6 +2,7 @@ package com.misterblusky9.suityourself.item;
 
 import com.misterblusky9.suityourself.block.HatStandBlock;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
+import com.misterblusky9.suityourself.build.Pieces;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -23,7 +24,7 @@ public final class SuitYourselfCommands {
     private static int useCustomSprite(CommandSourceStack source, boolean on) {
         ServerPlayer player = source.getPlayer();
         ItemStack held = player == null ? ItemStack.EMPTY : player.getMainHandItem();
-        if (!HatStandBlock.isHeadwear(held) || BuildHostBlockEntity.token(held) == null) {
+        if (!BuildHostBlockEntity.hasHat(held) && Pieces.mounts(held).isEmpty()) {
             source.sendFailure(Component.translatable("suityourself.command.usecustomsprite.wrong_item"));
             return 0;
         }

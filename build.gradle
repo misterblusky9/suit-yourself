@@ -21,6 +21,14 @@ sourceSets {
         compileClasspath += main.output + main.compileClasspath
         runtimeClasspath += main.output + main.runtimeClasspath
     }
+    flighttest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+    pockettest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
 }
 
 def localPym = findProject(':pym') != null
@@ -50,6 +58,12 @@ neoForge {
         suityourself_test {
             sourceSet(sourceSets.gametest)
         }
+        suityourself_flight {
+            sourceSet(sourceSets.flighttest)
+        }
+        suityourself_pocket {
+            sourceSet(sourceSets.pockettest)
+        }
     }
 
     runs {
@@ -75,6 +89,22 @@ neoForge {
             loadedMods = devMods([sy_mod_id, 'suityourself_test'])
         }
 
+        flightTestServer {
+            type = "gameTestServer"
+            sourceSet = sourceSets.flighttest
+            gameDirectory = file("runs/suityourself-flight")
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'suityourself_flight'
+            loadedMods = devMods([sy_mod_id, 'suityourself_flight'])
+        }
+
+        pocketTestServer {
+            type = "gameTestServer"
+            sourceSet = sourceSets.pockettest
+            gameDirectory = file("runs/suityourself-pocket")
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'suityourself_pocket'
+            loadedMods = devMods([sy_mod_id, 'suityourself_pocket'])
+        }
+
         configureEach {
             logLevel = org.slf4j.event.Level.INFO
             jvmArguments.addAll '-Xmx6G'
@@ -83,6 +113,8 @@ neoForge {
 
 
     addModdingDependenciesTo sourceSets.gametest
+    addModdingDependenciesTo sourceSets.flighttest
+    addModdingDependenciesTo sourceSets.pockettest
 }
 
 configurations {
@@ -103,6 +135,12 @@ dependencies {
     if (localPym) implementation project(':pym')
     else implementation "com.misterblusky9.pym:pym:${pym_mod_version}"
 
+    def pocketJar = file("../pocket/pocket/build/libs/pocket-${pocket_mod_version}.jar")
+    def pocket = findProject(':pocket') != null ? project(':pocket')
+            : pocketJar.isFile() ? files(pocketJar) : "maven.modrinth:KbwNRCY7:${pocket_mod_version}"
+    compileOnly(pocket) { if (it instanceof ExternalModuleDependency) transitive = false }
+    pockettestRuntimeOnly(pocket) { if (it instanceof ExternalModuleDependency) transitive = false }
+
     implementation "maven.modrinth:T9PomCSv:fg9dTRz9"
     compileOnly "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
 
@@ -119,9 +157,25 @@ dependencies {
     compileOnly "maven.modrinth:accessories:dy9BbDEy"
     compileOnly "maven.modrinth:owo-lib:wbdHEItB"
     compileOnly "net.fabricmc.fabric-api:fabric-api-base:0.4.42+6573ed8c19"
-    compileOnly "maven.modrinth:vista_tv:SSm9iQek"
+    compileOnly "maven.modrinth:vista_tv:2m6jUXnt"
+    compileOnly "maven.modrinth:I3mWDgfy:7VQ9pGev"
     compileOnly "maven.modrinth:moonlight:yBea1yLM"
     compileOnly "maven.modrinth:jade:15.10.6+neoforge"
+    compileOnly("maven.modrinth:ApkoHNO9:wejNGLcX") { transitive = false }
+
+    flighttestRuntimeOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    flighttestRuntimeOnly "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
+    flighttestRuntimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
+    flighttestRuntimeOnly "com.tterrag.registrate:Registrate:${registrate_version}"
+    flighttestRuntimeOnly "maven.modrinth:oWaK0Q19:demX2roU"
+    flighttestRuntimeOnly "maven.modrinth:ApkoHNO9:wejNGLcX"
+
+    pockettestRuntimeOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    pockettestRuntimeOnly "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
+    pockettestRuntimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
+    pockettestRuntimeOnly "com.tterrag.registrate:Registrate:${registrate_version}"
+    pockettestRuntimeOnly "maven.modrinth:oWaK0Q19:demX2roU"
+    pockettestRuntimeOnly "maven.modrinth:t5W7Jfwy:nKHizsl6"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

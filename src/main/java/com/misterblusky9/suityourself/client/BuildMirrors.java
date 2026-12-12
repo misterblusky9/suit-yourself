@@ -1,7 +1,14 @@
 package com.misterblusky9.suityourself.client;
 
+import com.misterblusky9.suityourself.build.Bone;
+import com.misterblusky9.suityourself.build.PieceKind;
+import com.misterblusky9.suityourself.build.Pieces;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+
 import com.misterblusky9.suityourself.api.SuitYourselfApi;
-import com.misterblusky9.suityourself.api.client.HatClientExtension;
+import com.misterblusky9.suityourself.api.client.SuitClientExtension;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.BuildSites;
 import com.misterblusky9.suityourself.build.HatSeats;
@@ -29,6 +36,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
@@ -59,6 +67,10 @@ public final class BuildMirrors {
     private static final Map<UUID, double[]> EASED = new HashMap<>();
     private static final Map<UUID, List<Rider>> RIDERS = new HashMap<>();
     private static final Map<UUID, BlockPos> HOSTS = new HashMap<>();
+    private static final Map<UUID, Integer> HOST_SITES = new HashMap<>();
+    private static final Map<UUID, Piece> PIECES = new HashMap<>();
+
+    public record Piece(ItemStack stack, Bone bone, @Nullable HumanoidArm arm) {}
     private static final Map<UUID, Player> WEARERS = new HashMap<>();
     private static final Map<UUID, Integer> EPOCHS = new HashMap<>();
     private static final Map<UUID, Long> ACCEPTED = new HashMap<>();
@@ -90,6 +102,11 @@ public final class BuildMirrors {
         return token != null && current(token, stack) ? get(token) : null;
     }
 
+    public static @Nullable ClientSubLevel get(ItemStack stack, Bone bone) {
+        UUID token = Pieces.token(stack, bone);
+        return token != null && current(token, stack, bone) ? get(token) : null;
+    }
+
     public static @Nullable ClientSubLevel preview(ItemStack stack) {
         UUID token = token(stack);
         if (token == null) return null;
@@ -100,7 +117,11 @@ public final class BuildMirrors {
     }
 
     public static boolean current(UUID token, ItemStack stack) {
-        int held = BuildHostBlockEntity.epoch(stack);
+        return current(token, stack, Bone.HEAD);
+    }
+
+    public static boolean current(UUID token, ItemStack stack, Bone bone) {
+        int held = Pieces.epoch(stack, bone);
         int shown = EPOCHS.getOrDefault(token, 0);
         ClientLevel level = Minecraft.getInstance().level;
         if (held > shown && level != null) requestEpoch(token, held, level.getGameTime());
@@ -170,6 +191,11 @@ public final class BuildMirrors {
     }
 
     public static void stand(UUID token, Level level, BlockPos pos, int[] offset) {
+        stand(token, level, pos, 0, offset);
+    }
+
+    public static void stand(UUID token, Level level, BlockPos pos, int index, int[] offset) {
+        HOST_SITES.put(token, index);
         long now = level.getGameTime();
         ClientSubLevel mirror = MIRRORS.get(token);
         if (mirror == null) {
@@ -189,7 +215,8 @@ public final class BuildMirrors {
     private static void standAt(UUID token, ClientSubLevel mirror, Level level, BlockPos pos, double[] eased) {
         long now = level.getGameTime();
         Pose3d pose = new Pose3d();
-        if (!BuildSites.stand(pose, mirror, level, pos, new Vector3d(eased[0], eased[1], eased[2]))) return;
+        if (!BuildSites.stand(pose, mirror, level, pos, HOST_SITES.getOrDefault(token, 0),
+                new Vector3d(eased[0], eased[1], eased[2]))) return;
         boolean standing = STANDING.contains(token);
         if (standing) Mirrors.moveTo(mirror, pose);
         else Mirrors.snapTo(mirror, pose);
@@ -225,6 +252,13 @@ public final class BuildMirrors {
         for (Map.Entry<UUID, ClientSubLevel> entry : MIRRORS.entrySet())
             if (entry.getValue() == subLevel && STANDING.contains(entry.getKey())) return HOSTS.get(entry.getKey());
         return null;
+    }
+
+    public static int hostSite(SubLevel subLevel) {
+        for (Map.Entry<UUID, ClientSubLevel> entry : MIRRORS.entrySet())
+            if (entry.getValue() == subLevel && STANDING.contains(entry.getKey()))
+                return HOST_SITES.getOrDefault(entry.getKey(), 0);
+        return -1;
     }
 
     public static @Nullable BlockPos standHost(SubLevel part) {
@@ -338,7 +372,9 @@ public final class BuildMirrors {
             Rider owner = null;
             if (!isRoot) for (Rider rider : riders(token)) if (rider.mirror() == part) owner = rider;
             if (!isRoot && owner == null) continue;
-            Pose3d hat = WornHatFrame.at(root, wearer, partialTick);
+            Piece piece = PIECES.get(token);
+            Pose3d hat = piece == null ? WornHatFrame.at(root, wearer, partialTick)
+                    : WornHatFrame.at(root, wearer, piece, partialTick);
             if (hat == null) return null;
             return isRoot ? hat : Detached.compose(hat, owner.at());
         }
@@ -404,6 +440,7 @@ public final class BuildMirrors {
         }
         ClientSubLevel old = MIRRORS.remove(token);
         BlockPos host = old != null && STANDING.contains(payload.token()) ? HOSTS.get(payload.token()) : null;
+        Integer hostSite = HOST_SITES.get(payload.token());
         double[] eased = EASED.get(payload.token());
         if (old != null) {
             Mirrors.close(old);
@@ -436,14 +473,16 @@ public final class BuildMirrors {
             if (child != null) {
                 Pose3d relative = Detached.loadPose(rider.getCompound("relative"));
                 Plots.localise(relative.rotationPoint(), child);
+                Plots.localise(relative.position(), mirror);
                 riders.add(new Rider(child, relative, new RiderPlayback()));
             }
         }
         if (!riders.isEmpty()) RIDERS.put(payload.token(), riders);
-        HatClientExtension.each(extension -> extension.mirrored(payload.token(), payload.children()));
+        SuitClientExtension.each(extension -> extension.mirrored(payload.token(), payload.children()));
         USED.put(payload.token(), level.getGameTime());
         if (host != null && eased != null) {
             EASED.put(payload.token(), eased);
+            if (hostSite != null) HOST_SITES.put(payload.token(), hostSite);
             standAt(payload.token(), mirror, level, host, eased);
         }
     }
@@ -491,6 +530,22 @@ public final class BuildMirrors {
         return x >= 0 && z >= 0 && x < side && z < side && container.getSubLevel(x, z) != null;
     }
 
+    public static void wearerTick(PlayerTickEvent.Post event) {
+        Player wearer = event.getEntity();
+        if (!wearer.level().isClientSide()) return;
+        for (Piece piece : pieces(wearer)) {
+            UUID token = Pieces.token(piece.stack(), piece.bone());
+            ClientSubLevel mirror = token == null ? null : MIRRORS.get(token);
+            if (mirror == null || !current(token, piece.stack(), piece.bone())) continue;
+            Pose3d pose = new Pose3d();
+            BuildSites.wear(pose, mirror, wearer, vector(Pieces.offset(piece.stack(), piece.bone())),
+                    piece.stack(), piece.bone(), piece.arm());
+            if (WORN.contains(token)) Mirrors.moveTo(mirror, pose);
+            else Mirrors.snapTo(mirror, pose);
+            for (Rider rider : riders(token)) place(rider, pose, WORN.contains(token));
+        }
+    }
+
     public static void tick(ClientTickEvent.Post event) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || Minecraft.getInstance().isPaused() || !level.tickRateManager().runsNormally()) return;
@@ -504,21 +559,19 @@ public final class BuildMirrors {
         }
         Set<UUID> worn = new HashSet<>();
         Map<UUID, Player> wearers = new HashMap<>();
+        PIECES.clear();
         for (Player wearer : level.players()) {
-            ItemStack headwear = HatRendering.headwear(wearer);
-            UUID token = BuildHostBlockEntity.token(headwear);
-            ClientSubLevel mirror = token == null ? null : MIRRORS.get(token);
-            if (mirror == null || !current(token, headwear)) continue;
-            Pose3d pose = new Pose3d();
-            BuildSites.wear(pose, mirror, wearer, BuildSites.offsetVector(headwear), headwear);
-            if (WORN.contains(token)) Mirrors.moveTo(mirror, pose);
-            else Mirrors.snapTo(mirror, pose);
-            for (Rider rider : riders(token)) place(rider, pose, WORN.contains(token));
-            seat(token, mirror);
-            Mirrors.rules(mirror, WORN_RULES);
-            riders(token).forEach(rider -> Mirrors.rules(rider.mirror(), WORN_RULES));
-            worn.add(token);
-            wearers.put(token, wearer);
+            for (Piece piece : pieces(wearer)) {
+                UUID token = Pieces.token(piece.stack(), piece.bone());
+                ClientSubLevel mirror = token == null ? null : MIRRORS.get(token);
+                if (mirror == null || !current(token, piece.stack(), piece.bone())) continue;
+                seat(token, mirror);
+                Mirrors.rules(mirror, WORN_RULES);
+                riders(token).forEach(rider -> Mirrors.rules(rider.mirror(), WORN_RULES));
+                worn.add(token);
+                wearers.put(token, wearer);
+                if (piece.bone() != Bone.HEAD) PIECES.put(token, piece);
+            }
         }
         for (UUID token : WORN) {
             ClientSubLevel mirror = MIRRORS.get(token);
@@ -560,7 +613,7 @@ public final class BuildMirrors {
     }
 
     private static void dismount(UUID token) {
-        HatClientExtension.each(extension -> extension.forget(token));
+        SuitClientExtension.each(extension -> extension.forget(token));
         List<Rider> riders = RIDERS.remove(token);
         if (riders != null) riders.forEach(rider -> Mirrors.close(rider.mirror()));
     }
@@ -573,6 +626,7 @@ public final class BuildMirrors {
         STANDING.remove(token);
         EASED.remove(token);
         HOSTS.remove(token);
+        HOST_SITES.remove(token);
     }
 
     private static @Nullable UUID token(ItemStack stack) {
@@ -580,10 +634,36 @@ public final class BuildMirrors {
     }
 
     private static void keep(ItemStack stack, long now) {
-        UUID token = token(stack);
-        if (token == null) return;
-        if (!MIRRORS.containsKey(token)) request(token, now);
-        else if (current(token, stack)) USED.put(token, now);
+        for (Bone bone : Pieces.built(stack)) {
+            UUID token = Pieces.token(stack, bone);
+            if (!MIRRORS.containsKey(token)) request(token, now);
+            else if (current(token, stack, bone)) USED.put(token, now);
+        }
+    }
+
+    public static List<Piece> pieces(LivingEntity wearer) {
+        List<Piece> pieces = new ArrayList<>();
+        ItemStack headwear = HatRendering.headwear(wearer);
+        ItemStack helmet = wearer.getItemBySlot(EquipmentSlot.HEAD);
+        for (Bone bone : PieceKind.HEAD.bones()) {
+            if (Pieces.token(headwear, bone) != null) pieces.add(new Piece(headwear, bone, null));
+            if (helmet != headwear && bone.spot() && Pieces.token(helmet, bone) != null)
+                pieces.add(new Piece(helmet, bone, null));
+        }
+        for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+                EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+            ItemStack stack = wearer.getItemBySlot(slot);
+            PieceKind kind = PieceKind.wornFrom(slot, stack);
+            if (kind == null) continue;
+            HumanoidArm arm = slot == EquipmentSlot.MAINHAND ? wearer.getMainArm()
+                    : slot == EquipmentSlot.OFFHAND ? wearer.getMainArm().getOpposite() : null;
+            for (Bone bone : kind.bones()) if (Pieces.token(stack, bone) != null) pieces.add(new Piece(stack, bone, arm));
+        }
+        return pieces;
+    }
+
+    private static Vector3d vector(int[] offset) {
+        return new Vector3d(offset[0], offset[1], offset[2]);
     }
 
     public static void clear(LevelEvent.Unload event) {
@@ -593,7 +673,7 @@ public final class BuildMirrors {
         WEARERS.clear();
         EPOCHS.clear();
         ACCEPTED.clear();
-        HatClientExtension.each(HatClientExtension::clear);
+        SuitClientExtension.each(SuitClientExtension::clear);
         USED.clear();
         REQUESTED.clear();
         ASKED_EPOCH.clear();
@@ -604,6 +684,8 @@ public final class BuildMirrors {
         EASED.clear();
         RIDERS.clear();
         HOSTS.clear();
+        HOST_SITES.clear();
+        PIECES.clear();
     }
 
     private BuildMirrors() {}

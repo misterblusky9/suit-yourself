@@ -5,16 +5,26 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BatAccessor",
+    "BodyPoseEntityMixin",
     "CreativeHatArmorStandMixin",
+    "FlightHarnessGlideMixin",
     "HatItemFireproofMixin",
     "HatLightningRodMixin",
     "HatStackFireproofMixin",
     "HatStandAnvilNameMixin",
     "HatStandClipMixin",
+    "ServerGamePacketListenerAccessor",
+    "HardPointMoveCheckMixin",
+    "HarnessRocketMixin",
     "sable.HatDummyProtectionMixin",
     "sable.SubLevelAssemblyDummyMixin"
   ],
   "client": [
+    "client.ArmorLayerModelsAccessor",
+    "client.BodyPoseRenderMixin",
+    "client.HarnessAirControlMixin",
+    "client.HarnessHeadMixin",
+    "client.HarnessViewMixin",
     "client.HatFacePickMixin",
     "client.HatFacePlaceMixin",
     "client.HatHeadLayerMixin",
@@ -22,6 +32,8 @@
     "client.HatNameColourMixin",
     "client.HatSkinLayerMixin",
     "client.HatWornRenderMixin",
+    "client.LivingRendererLayersAccessor",
+    "client.SuitFirstPersonArmMixin",
     "client.PinheadCameraMixin"
   ],
   "injectors": {

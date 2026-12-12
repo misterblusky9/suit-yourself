@@ -27,7 +27,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import org.jetbrains.annotations.Nullable;
@@ -206,7 +205,7 @@ public final class HatStandBlockEntity extends BuildHostBlockEntity {
     protected void serverTick() {
         if (turner == null) return;
         if (turner.isRemoved() || turner.level() != level
-                || !turner.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && !turner.getOffhandItem().is(Tags.Items.TOOLS_WRENCH)
+                || !PoseTool.held(turner)
                 || !aim()) stopTurning();
     }
 

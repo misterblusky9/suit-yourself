@@ -15,11 +15,22 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import com.mojang.math.Axis;
+import dev.ryanhcode.sable.companion.math.Pose3d;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
+import org.joml.Quaterniond;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 public final class HatFirstPersonRenderer {
     private static long renderedFrame = -1L;
+    private static List<Drawn> drawn = List.of();
 
     public static void render(RenderHandEvent event) {
         long frame = RenderFrame.frame();
@@ -55,12 +66,37 @@ public final class HatFirstPersonRenderer {
             Vector3d head = BuildSites.head(mirror, BuildSites.offsetVector(headwear), headwear);
             if (egg == HatStandBlockEntity.NameEgg.SPIN)
                 HatEggs.spin(pose, HatStandBlockEntity.spinMode(headwear), mirror, head, event.getPartialTick());
-            HatRendering.drawHat(BuildHostBlockEntity.token(headwear), mirror, head, egg, headwear.hasFoil(), pose, buffers,
+            UUID token = BuildHostBlockEntity.token(headwear);
+            remember(token, mirror, head, pose);
+            HatRendering.drawHat(token, mirror, head, egg, headwear.hasFoil(), pose, buffers,
                     event.getPackedLight(), OverlayTexture.NO_OVERLAY, event.getPartialTick());
         } finally {
             pose.popPose();
         }
         if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
+    }
+
+    public record Drawn(ClientSubLevel mirror, Vector3dc origin, Matrix4dc clip) {}
+
+    public static List<Drawn> drawn() {
+        return renderedFrame >= RenderFrame.frame() - 2 ? drawn : List.of();
+    }
+
+    private static void remember(@Nullable UUID token, ClientSubLevel mirror, Vector3d head, PoseStack pose) {
+        Matrix4d clip = new Matrix4d(new Matrix4f(RenderSystem.getProjectionMatrix())
+                .mul(RenderSystem.getModelViewMatrix()).mul(pose.last().pose()));
+        List<Drawn> parts = new ArrayList<>();
+        parts.add(new Drawn(mirror, new Vector3d(head), clip));
+        if (token != null) for (BuildMirrors.Rider rider : BuildMirrors.riders(token)) {
+            Pose3d relative = rider.at();
+            Matrix4d part = new Matrix4d(clip)
+                    .translate(relative.position().x() - head.x, relative.position().y() - head.y,
+                            relative.position().z() - head.z)
+                    .rotate(new Quaterniond(relative.orientation()))
+                    .scale(relative.scale().x(), relative.scale().y(), relative.scale().z());
+            parts.add(new Drawn(rider.mirror(), new Vector3d(relative.rotationPoint()), part));
+        }
+        drawn = parts;
     }
 
     private HatFirstPersonRenderer() {}

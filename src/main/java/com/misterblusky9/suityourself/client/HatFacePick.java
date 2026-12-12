@@ -1,9 +1,9 @@
 package com.misterblusky9.suityourself.client;
 
-import com.misterblusky9.suityourself.block.ModBlocks;
 import com.misterblusky9.suityourself.build.BuildHostBlock;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.BuildSites;
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ryanhcode.sable.Sable;
@@ -64,7 +64,7 @@ public final class HatFacePick {
                 && !(player.getOffhandItem().getItem() instanceof BlockItem)) return;
         HitResult current = minecraft.hitResult;
         if (current instanceof BlockHitResult block && current.getType() == HitResult.Type.BLOCK
-                && !level.getBlockState(block.getBlockPos()).is(ModBlocks.HAT_DUMMY.get())
+                && !HatDummyBlock.isScaffold(level.getBlockState(block.getBlockPos()))
                 && Sable.HELPER.getContaining(level, block.getBlockPos()) instanceof ClientSubLevel aimed
                 && BuildMirrors.host(aimed) != null) return;
         Vec3 eye = Sable.HELPER.getEyePositionInterpolated(player, partialTick);
@@ -112,7 +112,7 @@ public final class HatFacePick {
         double distanceSqr = world(pose, in).distanceToSqr(eye);
         for (Direction toward : Direction.values()) {
             BlockPos dummy = cell.relative(toward);
-            if (!level.getBlockState(dummy).is(ModBlocks.HAT_DUMMY.get())) continue;
+            if (!HatDummyBlock.isScaffold(level.getBlockState(dummy))) continue;
             Direction face = toward.getOpposite();
             Vec3 location = onFace(in.add(out).scale(0.5), dummy, face);
             return Optional.of(new Graze(new BlockHitResult(location, face, dummy.immutable(), false), distanceSqr));
@@ -128,7 +128,7 @@ public final class HatFacePick {
                 for (int dz = -1; dz <= 1; dz++) {
                     int distance = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
                     if (distance == 0 || distance == 3) continue;
-                    if (level.getBlockState(cell.offset(dx, dy, dz)).is(ModBlocks.HAT_DUMMY.get())) return true;
+                    if (HatDummyBlock.isScaffold(level.getBlockState(cell.offset(dx, dy, dz)))) return true;
                 }
             }
         }
@@ -166,7 +166,8 @@ public final class HatFacePick {
         if (level == null || !(aimed instanceof BlockHitResult hit)
                 || hit.getType() != HitResult.Type.BLOCK) return null;
         BlockPos pos = hit.getBlockPos();
-        boolean dummy = level.getBlockState(pos).is(ModBlocks.HAT_DUMMY.get());
+        if (HatDummyBlock.isHardPoint(level.getBlockState(pos))) return null;
+        boolean dummy = HatDummyBlock.isScaffold(level.getBlockState(pos));
         if (!dummy && !level.getBlockState(pos).isAir()
                 || !(Sable.HELPER.getContaining(level, pos) instanceof ClientSubLevel mirror)
                 || BuildMirrors.host(mirror) == null) return null;

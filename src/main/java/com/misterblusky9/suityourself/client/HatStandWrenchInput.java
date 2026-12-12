@@ -1,10 +1,12 @@
 package com.misterblusky9.suityourself.client;
 
-import com.misterblusky9.suityourself.api.HatSound;
+import com.misterblusky9.suityourself.api.SuitSound;
 import com.misterblusky9.suityourself.api.SuitYourselfApi;
-import net.neoforged.neoforge.common.Tags;
 import com.misterblusky9.suityourself.block.HatStandBlock;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
+import com.misterblusky9.suityourself.block.MannequinBlock;
+import com.misterblusky9.suityourself.block.MannequinBlockEntity;
+import com.misterblusky9.suityourself.block.PoseTool;
 import com.misterblusky9.suityourself.block.ModBlocks;
 import com.misterblusky9.suityourself.network.HatStandWrenchPayload;
 import dev.ryanhcode.sable.Sable;
@@ -14,6 +16,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -32,6 +35,7 @@ public final class HatStandWrenchInput {
     private static @Nullable Vec2 aimed;
     private static boolean turning;
     private static boolean swallowing;
+    private static int part = MannequinBlockEntity.NONE;
     private static int heldTicks;
 
     public static boolean isTurning() {
@@ -50,13 +54,13 @@ public final class HatStandWrenchInput {
         LocalPlayer player = minecraft.player;
         ClientLevel level = minecraft.level;
         if (player == null || level == null || minecraft.screen != null
-                || !player.getItemInHand(event.getHand()).is(Tags.Items.TOOLS_WRENCH)
+                || !PoseTool.is(player.getItemInHand(event.getHand()))
                 || !player.mayBuild()
                 || !(minecraft.hitResult instanceof BlockHitResult hit)
                 || hit.getType() != HitResult.Type.BLOCK) return;
 
         BlockPos pos = hit.getBlockPos();
-        int action = action(player, level, pos, hit);
+        int action = action(player, level, pos, hit, player.getItemInHand(event.getHand()));
         if (action == -1) return;
         swallowing = true;
         event.setCanceled(true);
@@ -67,39 +71,66 @@ public final class HatStandWrenchInput {
             heldTicks = 0;
             event.setSwingHand(false);
         } else {
-            PacketDistributor.sendToServer(new HatStandWrenchPayload(pos, action));
+            PacketDistributor.sendToServer(new HatStandWrenchPayload(pos, action, MannequinBlockEntity.NONE));
         }
     }
 
-    private static int action(LocalPlayer player, ClientLevel level, BlockPos pos, BlockHitResult hit) {
+    private static int action(LocalPlayer player, ClientLevel level, BlockPos pos, BlockHitResult hit, ItemStack tool) {
         BlockState state = level.getBlockState(pos);
+        part = MannequinBlockEntity.NONE;
+        if (state.getBlock() instanceof MannequinBlock block) {
+            if (player.isShiftKeyDown()
+                    || !(level.getBlockEntity(block.hostPos(state, pos)) instanceof MannequinBlockEntity mannequin))
+                return -1;
+            part = mannequin.partAt(hit.getLocation());
+            return part == MannequinBlockEntity.NONE ? -1 : HatStandWrenchPayload.START;
+        }
         if (state.getBlock() instanceof HatStandBlock block) {
             if (!(level.getBlockEntity(block.standPos(state, pos)) instanceof HatStandBlockEntity stand)) return -1;
-            if (player.isShiftKeyDown()) return stand.getActivator().isEmpty() ? -1 : HatStandWrenchPayload.TOGGLE;
+            if (player.isShiftKeyDown())
+                return stand.getActivator().isEmpty() || !PoseTool.isWrench(tool) ? -1 : HatStandWrenchPayload.TOGGLE;
             return !stand.isActive() && block.holdsHead(state) && stand.onHead(hit.getLocation())
                     ? HatStandWrenchPayload.START : -1;
         }
         if (player.isShiftKeyDown() || SuitYourselfApi.any(extension -> extension.wrenchable(state))) return -1;
         SubLevel subLevel = Sable.HELPER.getContaining(level, pos);
-        return subLevel != null && level.getBlockState(subLevel.getPlot().getCenterBlock()).is(ModBlocks.HAT_DUMMY.get())
-                ? HatStandWrenchPayload.START : -1;
+        if (subLevel == null || !level.getBlockState(subLevel.getPlot().getCenterBlock()).is(ModBlocks.HAT_DUMMY.get()))
+            return -1;
+        BlockPos host = BuildMirrors.host(subLevel);
+        if (host != null && level.getBlockEntity(host) instanceof MannequinBlockEntity mannequin) {
+            var site = mannequin.site(BuildMirrors.hostSite(subLevel));
+            part = site == null ? MannequinBlockEntity.NONE : MannequinBlockEntity.partOf(site.bone());
+            if (part == MannequinBlockEntity.NONE) return -1;
+        }
+        return HatStandWrenchPayload.START;
     }
 
     private static @Nullable BlockPos standOf(ClientLevel level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof MannequinBlock block) return block.hostPos(state, pos);
         if (state.getBlock() instanceof HatStandBlock block) return block.standPos(state, pos);
         SubLevel subLevel = Sable.HELPER.getContaining(level, pos);
         return subLevel == null ? null : BuildMirrors.host(subLevel);
     }
 
     private static void guide(LocalPlayer player, ClientLevel level) {
-        if (stand == null || !(level.getBlockEntity(stand) instanceof HatStandBlockEntity entity)) return;
-        Vec2 look = entity.aimedLook(player);
+        if (stand == null) return;
+        Vec2 look;
+        Vec2 current;
+        if (level.getBlockEntity(stand) instanceof MannequinBlockEntity mannequin) {
+            look = mannequin.aimed(player, part);
+            current = part == MannequinBlockEntity.NONE ? null : mannequin.current(part);
+        } else if (level.getBlockEntity(stand) instanceof HatStandBlockEntity entity) {
+            look = entity.aimedLook(player);
+            current = entity.look();
+        } else {
+            return;
+        }
         if (look == null) return;
-        if (aimed == null) aimed = entity.look();
+        if (aimed == null) aimed = current;
         if (look.x != aimed.x || look.y != aimed.y)
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(
-                    HatSound.TURN.get(), CLICK_PITCH, CLICK_VOLUME));
+                    SuitSound.TURN.get(), CLICK_PITCH, CLICK_VOLUME));
         aimed = look;
     }
 
@@ -113,18 +144,18 @@ public final class HatStandWrenchInput {
             swallowing = false;
             return;
         }
-        boolean held = minecraft.options.keyUse.isDown()
-                && (player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) || player.getOffhandItem().is(Tags.Items.TOOLS_WRENCH));
+        boolean held = minecraft.options.keyUse.isDown() && PoseTool.held(player);
         if (!minecraft.options.keyUse.isDown()) swallowing = false;
         if (!held) {
             pending = null;
-            if (turning) PacketDistributor.sendToServer(new HatStandWrenchPayload(BlockPos.ZERO, HatStandWrenchPayload.STOP));
+            if (turning) PacketDistributor.sendToServer(new HatStandWrenchPayload(BlockPos.ZERO, HatStandWrenchPayload.STOP,
+                    MannequinBlockEntity.NONE));
             turning = false;
             stand = null;
             return;
         }
         if (pending != null && ++heldTicks >= HOLD_TICKS) {
-            PacketDistributor.sendToServer(new HatStandWrenchPayload(pending, HatStandWrenchPayload.START));
+            PacketDistributor.sendToServer(new HatStandWrenchPayload(pending, HatStandWrenchPayload.START, part));
             pending = null;
             turning = true;
         }

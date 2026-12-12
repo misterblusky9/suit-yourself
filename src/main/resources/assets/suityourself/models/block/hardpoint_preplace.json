@@ -1,0 +1,21 @@
+{
+  "textures": {
+    "0": "suityourself:block/hardpoint",
+    "particle": "suityourself:block/hardpoint"
+  },
+  "elements": [
+    {
+      "name": "preplace",
+      "from": [5.2, 5.2, -4],
+      "to": [10.53328, 10.53328, 16],
+      "faces": {
+        "north": {"uv": [1, 0, 2, 1], "texture": "#0"},
+        "east": {"uv": [3, 2, 4, 3], "texture": "#0"},
+        "south": {"uv": [3, 1, 4, 2], "texture": "#0"},
+        "west": {"uv": [3, 1, 4, 2], "texture": "#0"},
+        "up": {"uv": [2, 2, 3, 3], "texture": "#0"},
+        "down": {"uv": [3, 1, 4, 2], "texture": "#0"}
+      }
+    }
+  ]
+}

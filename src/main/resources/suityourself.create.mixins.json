@@ -5,7 +5,6 @@
   "plugin": "com.misterblusky9.suityourself.compat.create.CreateMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "DepotHatTickMixin",
     "SchematicPlaceDummyMixin",
     "SkullCapCardboardStealthMixin",
     "SchematicExportHatMixin",

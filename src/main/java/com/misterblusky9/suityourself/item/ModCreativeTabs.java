@@ -19,8 +19,13 @@ public final class ModCreativeTabs {
                     .displayItems((parameters, output) -> {
                         output.accept(ModItems.HAT_STAND.get());
                         output.accept(ModItems.TALL_HAT_STAND.get());
+                        output.accept(ModItems.MANNEQUIN.get());
                         output.accept(ModItems.SKULL_CAP.get());
+                        output.accept(ModItems.FLIGHT_HARNESS.get());
+                        output.accept(ModItems.PHYSICS_HARNESS.get());
                         output.accept(ModItems.DUMMY_HEAD.get());
+                        output.accept(ModItems.WRENCH.get());
+                        output.accept(ModItems.HARD_POINT.get());
                     })
                     .build());
 

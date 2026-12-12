@@ -5,7 +5,7 @@ import net.minecraft.sounds.SoundEvents;
 
 import java.util.function.Supplier;
 
-public enum HatSound {
+public enum SuitSound {
     START(() -> SoundEvents.PISTON_EXTEND),
     STOP(() -> SoundEvents.PISTON_CONTRACT),
     TURN(() -> SoundEvents.WOODEN_BUTTON_CLICK_ON),
@@ -13,7 +13,7 @@ public enum HatSound {
 
     private Supplier<SoundEvent> sound;
 
-    HatSound(Supplier<SoundEvent> sound) {
+    SuitSound(Supplier<SoundEvent> sound) {
         this.sound = sound;
     }
 

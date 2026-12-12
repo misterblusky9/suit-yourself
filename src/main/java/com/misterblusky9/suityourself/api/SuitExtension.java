@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
-public interface HatExtension {
+public interface SuitExtension {
     default boolean locks(ItemStack hat, Player player) {
         return false;
     }

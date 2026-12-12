@@ -87,7 +87,7 @@ public final class HatAdvancements {
 
     public static void onStruck(EntityStruckByLightningEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        ServerSubLevel hat = CarriedBuilds.worn(player);
+        ServerSubLevel hat = CarriedBuilds.wornHat(player);
         if (hat != null && contains(hat, Blocks.LIGHTNING_ROD)) award(player, "darwin_award_recipient");
     }
 

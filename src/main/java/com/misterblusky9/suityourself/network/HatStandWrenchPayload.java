@@ -1,11 +1,14 @@
 package com.misterblusky9.suityourself.network;
 
-import com.misterblusky9.suityourself.api.HatSound;
+import com.misterblusky9.suityourself.api.SuitSound;
 import net.minecraft.sounds.SoundSource;
-import net.neoforged.neoforge.common.Tags;
 import com.misterblusky9.suityourself.SuitYourself;
 import com.misterblusky9.suityourself.block.HatStandBlock;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
+import com.misterblusky9.suityourself.block.MannequinBlock;
+import com.misterblusky9.suityourself.block.MannequinBlockEntity;
+import com.misterblusky9.suityourself.block.PoseTool;
+import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.BuildSites;
 import com.misterblusky9.suityourself.build.ToolPermissions;
 import com.misterblusky9.pym.api.Hosted;
@@ -23,7 +26,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3d;
 
-public record HatStandWrenchPayload(BlockPos pos, int action) implements CustomPacketPayload {
+public record HatStandWrenchPayload(BlockPos pos, int action, int part) implements CustomPacketPayload {
     public static final int START = 0;
     public static final int TOGGLE = 1;
     public static final int STOP = 2;
@@ -37,8 +40,9 @@ public record HatStandWrenchPayload(BlockPos pos, int action) implements CustomP
                     (buf, packet) -> {
                         BlockPos.STREAM_CODEC.encode(buf, packet.pos());
                         buf.writeByte(packet.action());
+                        buf.writeByte(packet.part());
                     },
-                    buf -> new HatStandWrenchPayload(BlockPos.STREAM_CODEC.decode(buf), buf.readByte())
+                    buf -> new HatStandWrenchPayload(BlockPos.STREAM_CODEC.decode(buf), buf.readByte(), buf.readByte())
             );
 
     @Override
@@ -49,25 +53,41 @@ public record HatStandWrenchPayload(BlockPos pos, int action) implements CustomP
     public void handle(ServerPlayer player) {
         HatStandBlockEntity turning = HatStandBlockEntity.turning(player);
         if (turning != null) turning.stopTurning();
+        MannequinBlockEntity posing = MannequinBlockEntity.turning(player);
+        if (posing != null) posing.stopTurning();
         ServerLevel level = player.serverLevel();
         if (this.action == STOP || !level.isLoaded(this.pos) || !withinReach(player, level, this.pos)
-                || !player.getMainHandItem().is(Tags.Items.TOOLS_WRENCH) && !player.getOffhandItem().is(Tags.Items.TOOLS_WRENCH))
+                || !PoseTool.held(player))
             return;
         BlockState state = level.getBlockState(this.pos);
+        if (state.getBlock() instanceof MannequinBlock block) {
+            if (this.action == START && level.getBlockEntity(block.hostPos(state, this.pos)) instanceof MannequinBlockEntity mannequin
+                    && this.part >= MannequinBlockEntity.HEAD && this.part <= MannequinBlockEntity.LAST_POSED
+                    && ToolPermissions.mayAlter(player, level, mannequin.getBlockPos()))
+                mannequin.startTurning(player, this.part);
+            return;
+        }
         if (state.getBlock() instanceof HatStandBlock block) {
             if (!(level.getBlockEntity(block.standPos(state, this.pos)) instanceof HatStandBlockEntity stand)
                     || !ToolPermissions.mayAlter(player, level, stand.getBlockPos())) return;
-            if (this.action == TOGGLE && !stand.getActivator().isEmpty()) {
+            if (this.action == TOGGLE && !stand.getActivator().isEmpty()
+                    && PoseTool.holdsWrench(player)) {
                 stand.toggleHeadwear();
-                level.playSound(null, this.pos, HatSound.ROTATE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
+                level.playSound(null, this.pos, SuitSound.ROTATE.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
             } else if (this.action == START && !stand.isActive()) {
                 stand.startTurning(player);
             }
             return;
         }
-        if (this.action == START && Sable.HELPER.getContaining(level, this.pos) instanceof ServerSubLevel hat
-                && BuildSites.hostOf(hat) instanceof HatStandBlockEntity stand
-                && ToolPermissions.mayAlter(player, level, stand.getBlockPos())) stand.startTurning(player);
+        if (this.action != START || !(Sable.HELPER.getContaining(level, this.pos) instanceof ServerSubLevel hat)) return;
+        BuildHostBlockEntity.Site site = BuildSites.siteOf(hat);
+        if (site == null || !ToolPermissions.mayAlter(player, level, site.host().getBlockPos())) return;
+        if (site.host() instanceof HatStandBlockEntity stand) {
+            stand.startTurning(player);
+        } else if (site.host() instanceof MannequinBlockEntity mannequin) {
+            int part = MannequinBlockEntity.partOf(site.bone());
+            if (part != MannequinBlockEntity.NONE) mannequin.startTurning(player, part);
+        }
     }
 
     static boolean withinReach(ServerPlayer player, ServerLevel level, BlockPos pos) {

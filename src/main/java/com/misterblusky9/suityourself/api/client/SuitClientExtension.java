@@ -16,19 +16,19 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
-public interface HatClientExtension {
-    List<HatClientExtension> ALL = new CopyOnWriteArrayList<>();
+public interface SuitClientExtension {
+    List<SuitClientExtension> ALL = new CopyOnWriteArrayList<>();
 
-    static void register(HatClientExtension extension) {
+    static void register(SuitClientExtension extension) {
         ALL.add(extension);
     }
 
-    static void each(Consumer<HatClientExtension> action) {
-        for (HatClientExtension extension : ALL) action.accept(extension);
+    static void each(Consumer<SuitClientExtension> action) {
+        for (SuitClientExtension extension : ALL) action.accept(extension);
     }
 
     static boolean hidesAny(UUID token, Entity entity) {
-        for (HatClientExtension extension : ALL) if (extension.hides(token, entity)) return true;
+        for (SuitClientExtension extension : ALL) if (extension.hides(token, entity)) return true;
         return false;
     }
 

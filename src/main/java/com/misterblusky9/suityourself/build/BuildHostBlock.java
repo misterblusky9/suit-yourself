@@ -25,6 +25,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 
+import java.util.List;
+
 public abstract class BuildHostBlock extends BaseEntityBlock implements BlockSubLevelAssemblyListener {
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
     private static final ThreadLocal<Integer> MOVING = ThreadLocal.withInitial(() -> 0);
@@ -42,6 +44,46 @@ public abstract class BuildHostBlock extends BaseEntityBlock implements BlockSub
     }
 
     public abstract boolean activatedBy(ItemStack stack);
+
+    public record SiteSpec(int slot, Bone bone) {}
+
+    public boolean startsBuilds(SiteSpec site) {
+        return true;
+    }
+
+    private static final List<SiteSpec> HAT_SITES = List.of(new SiteSpec(0, Bone.HEAD));
+
+    public List<SiteSpec> sites(BlockState state) {
+        return HAT_SITES;
+    }
+
+    public int slots() {
+        return 1;
+    }
+
+    public int slotFor(ItemStack stack) {
+        return activatedBy(stack) ? 0 : -1;
+    }
+
+    public boolean activatedBy(int slot, ItemStack stack) {
+        return slotFor(stack) == slot;
+    }
+
+    public Vec3 siteAnchor(BlockState state, SiteSpec site) {
+        return anchor(state);
+    }
+
+    public Quaterniond siteOrientation(BlockState state, SiteSpec site) {
+        return orientation(state);
+    }
+
+    protected int takenSlot(BlockState state, BlockPos pos, BlockHitResult hit) {
+        return -1;
+    }
+
+    protected BlockPos hostPos(BlockState state, BlockPos pos) {
+        return pos;
+    }
 
     public abstract int scaffoldSize();
 
@@ -68,18 +110,20 @@ public abstract class BuildHostBlock extends BaseEntityBlock implements BlockSub
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
-        if (!(level.getBlockEntity(pos) instanceof BuildHostBlockEntity host) || !activatedBy(stack))
+        int slot = slotFor(stack);
+        if (!(level.getBlockEntity(hostPos(state, pos)) instanceof BuildHostBlockEntity host) || slot < 0)
             return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        if (player.isShiftKeyDown() || host.isActive()) return ItemInteractionResult.CONSUME;
+        if (player.isShiftKeyDown() || host.isActive(slot)) return ItemInteractionResult.CONSUME;
         if (!player.mayBuild()) return ItemInteractionResult.FAIL;
-        return host.assemble(player, hand);
+        return host.assemble(player, hand, slot);
     }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                Player player, BlockHitResult hit) {
         if (!player.isShiftKeyDown()) return InteractionResult.PASS;
-        if (level.getBlockEntity(pos) instanceof BuildHostBlockEntity host) return host.take(player);
+        if (level.getBlockEntity(hostPos(state, pos)) instanceof BuildHostBlockEntity host)
+            return host.take(player, takenSlot(state, pos, hit));
         return InteractionResult.PASS;
     }
 

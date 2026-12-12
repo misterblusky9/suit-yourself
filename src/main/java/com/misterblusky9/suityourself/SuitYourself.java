@@ -7,10 +7,13 @@ import com.misterblusky9.suityourself.block.HatStandBlockEntity;
 import com.misterblusky9.suityourself.block.HatStandInteractions;
 import com.misterblusky9.suityourself.block.ModBlockEntities;
 import com.misterblusky9.suityourself.block.ModBlocks;
+import com.misterblusky9.suityourself.build.BodyPoses;
 import com.misterblusky9.suityourself.build.BuildSites;
 import com.misterblusky9.suityourself.build.CarriedBuilds;
 import com.misterblusky9.suityourself.build.HatLocks;
 import com.misterblusky9.suityourself.compat.Compat;
+import com.misterblusky9.suityourself.item.FlightHarnessItem;
+import com.misterblusky9.suityourself.item.PhysicsHarnessItem;
 import com.misterblusky9.suityourself.item.HatStandRecipe;
 import com.misterblusky9.suityourself.item.ModCreativeTabs;
 import com.misterblusky9.suityourself.item.ModDataComponents;
@@ -39,6 +42,7 @@ public final class SuitYourself {
         Hosted.wornBy(CarriedBuilds::wornBy);
         Pym.extensions().register((ResizePolicy) (subLevel, from, to) ->
                 BuildSites.isAttached(subLevel) ? "suityourself.message.attached_cannot_resize" : null);
+        com.misterblusky9.suityourself.build.BuildRecovery.register();
 
         ModBlocks.BLOCKS.register(modBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modBus);
@@ -49,8 +53,11 @@ public final class SuitYourself {
         ModCreativeTabs.TABS.register(modBus);
         HatStandRecipe.SERIALIZERS.register(modBus);
         modBus.addListener(HatStandBlockEntity::registerCapabilities);
+        modBus.addListener(com.misterblusky9.suityourself.block.MannequinBlockEntity::registerCapabilities);
         modBus.addListener(DummyHead::addToSkullEntity);
         modBus.addListener(ModNetwork::register);
+        modBus.addListener(FlightHarnessItem::registerCauldronWashing);
+        modBus.addListener(PhysicsHarnessItem::registerCauldronWashing);
 
         NeoForge.EVENT_BUS.addListener(HatStandInteractions::onRightClickBlock);
         NeoForge.EVENT_BUS.addListener(HatStandInteractions::onLeftClickBlock);
@@ -63,10 +70,12 @@ public final class SuitYourself {
         NeoForge.EVENT_BUS.addListener(BuildSites::onServerStarted);
         NeoForge.EVENT_BUS.addListener(BuildSites::onServerStopping);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(BodyPoses::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onEquipmentChange);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onMount);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onRightClickBlock);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onLeftClickBlock);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, CarriedBuilds::onWearerUse);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onJump);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onServerTick);
         NeoForge.EVENT_BUS.addListener(CarriedBuilds::onLevelSave);

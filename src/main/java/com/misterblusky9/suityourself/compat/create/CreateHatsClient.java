@@ -1,6 +1,6 @@
 package com.misterblusky9.suityourself.compat.create;
 
-import com.misterblusky9.suityourself.api.client.HatClientExtension;
+import com.misterblusky9.suityourself.api.client.SuitClientExtension;
 import com.misterblusky9.suityourself.item.ModItems;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.simibubi.create.content.equipment.armor.CardboardArmorStealthOverlay;
@@ -14,9 +14,9 @@ import org.joml.Vector3dc;
 
 import java.util.UUID;
 
-public final class CreateHatsClient implements HatClientExtension {
+public final class CreateHatsClient implements SuitClientExtension {
     public static void register(IEventBus modBus) {
-        HatClientExtension.register(new CreateHatsClient());
+        SuitClientExtension.register(new CreateHatsClient());
         modBus.addListener((RegisterClientExtensionsEvent event) ->
                 event.registerItem(new CardboardArmorStealthOverlay(), ModItems.SKULL_CAP.get()));
     }

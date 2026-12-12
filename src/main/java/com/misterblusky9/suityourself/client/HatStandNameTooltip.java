@@ -1,9 +1,10 @@
 package com.misterblusky9.suityourself.client;
 
-import com.misterblusky9.suityourself.api.client.HatClientExtension;
+import com.misterblusky9.suityourself.api.client.SuitClientExtension;
 import com.misterblusky9.suityourself.block.HatStandBlock;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity.NameEgg;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
+import com.misterblusky9.suityourself.build.Pieces;
 import com.misterblusky9.suityourself.item.ModDataComponents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
@@ -58,12 +59,13 @@ public final class HatStandNameTooltip {
     }
 
     private static @Nullable Component maker(ItemStack stack) {
-        if (BuildHostBlockEntity.token(stack) == null) return null;
-        for (HatClientExtension extension : HatClientExtension.ALL) {
+        if (!BuildHostBlockEntity.hasHat(stack)) return null;
+        for (SuitClientExtension extension : SuitClientExtension.ALL) {
             Component maker = extension.maker(stack);
             if (maker != null) return maker;
         }
-        String creator = BuildHostBlockEntity.creator(stack);
+        String creator = BuildHostBlockEntity.token(stack) != null ? BuildHostBlockEntity.creator(stack)
+                : Pieces.maker(stack);
         return Component.translatable("suityourself.tooltip.created_by", creator == null ? "???" : creator)
                 .withStyle(ChatFormatting.AQUA);
     }

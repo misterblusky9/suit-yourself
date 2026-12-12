@@ -29,6 +29,9 @@ config="suityourself.photomancy.mixins.json"
 [[mixins]]
 config="suityourself.accessories.mixins.json"
 
+[[mixins]]
+config="suityourself.propulsion.mixins.json"
+
 [[dependencies.${mod_id}]]
 modId="neoforge"
 type="required"

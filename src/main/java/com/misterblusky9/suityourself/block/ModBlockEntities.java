@@ -14,5 +14,9 @@ public final class ModBlockEntities {
             BLOCK_ENTITIES.register("hat_stand", () -> BlockEntityType.Builder.of(HatStandBlockEntity::new,
                     ModBlocks.HAT_STAND.get(), ModBlocks.TALL_HAT_STAND.get()).build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MannequinBlockEntity>> MANNEQUIN =
+            BLOCK_ENTITIES.register("mannequin", () -> BlockEntityType.Builder.of(MannequinBlockEntity::new,
+                    ModBlocks.MANNEQUIN.get()).build(null));
+
     private ModBlockEntities() {}
 }

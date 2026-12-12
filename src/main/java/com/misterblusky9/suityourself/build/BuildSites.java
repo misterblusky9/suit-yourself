@@ -4,6 +4,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.AbstractSkullBlock;
 import com.misterblusky9.suityourself.api.SuitYourselfApi;
 import com.misterblusky9.suityourself.block.ModBlocks;
+import com.misterblusky9.suityourself.item.HardPointItem;
 import com.misterblusky9.suityourself.item.ModItems;
 import com.misterblusky9.suityourself.network.BuildMirrorPayload;
 import com.misterblusky9.suityourself.network.BuildRiderPosesPayload;
@@ -11,6 +12,7 @@ import com.misterblusky9.pym.api.Detached;
 import com.misterblusky9.pym.api.Hosted;
 import com.misterblusky9.pym.api.PhysicsBodies;
 import com.misterblusky9.pym.api.Pym;
+import com.misterblusky9.pym.api.Relinks;
 import com.misterblusky9.pym.api.Rules;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
@@ -28,6 +30,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -64,14 +67,15 @@ public final class BuildSites {
     private static final HeadwearFit DRAGON = new HeadwearFit(14.25, 3.113125, -1.78125);
     private static final HeadwearFit SKULL = new HeadwearFit(9.5, 0.75);
     private static final HeadwearFit HELMET = new HeadwearFit(10.0, 0.0);
-    private static final double NECK_LENGTH = 0.25 * 0.9375;
     public static final double RELEASE_SCALE = 1.0 / 16.0;
+    public static final double SUIT_SCALE = 10.0 / GRID_WIDTH;
     private static final String OFFSET = "suityourself_hat_offset";
     private static final String ANCHOR = "suityourself:hat_anchor";
     private static final String CHILDREN = "children";
+    static final String LINKED = "linked";
     public static final String MIRROR_EPOCH = "epoch";
 
-    private record Site(ServerSubLevel hat, BlockPos host) {}
+    private record Site(ServerSubLevel hat, BlockPos host, int index) {}
 
     private static final Map<UUID, Site> SITES = new HashMap<>();
     private static final Set<UUID> UNLOADING = new HashSet<>();
@@ -82,7 +86,7 @@ public final class BuildSites {
     private static final int RETRY_TICKS = 100;
 
     static void replaced(ServerSubLevel before, ServerSubLevel after) {
-        SITES.replaceAll((token, site) -> site.hat() == before ? new Site(after, site.host()) : site);
+        SITES.replaceAll((token, site) -> site.hat() == before ? new Site(after, site.host(), site.index()) : site);
     }
 
     public static void settleHosting(UUID token) {
@@ -117,12 +121,13 @@ public final class BuildSites {
 
     private static @Nullable ServerSubLevel fold(ServerSubLevel root) {
         UUID token = token(root);
-        BuildHostBlockEntity host = hostOf(root);
-        if (host == null) return null;
+        BuildHostBlockEntity.Site site = siteOf(root);
+        if (site == null) return null;
+        BuildHostBlockEntity host = site.host();
         ServerSubLevel folded = Hosted.unhost(root);
         if (folded == null) return null;
-        track(token, folded, host.getBlockPos());
-        follow(token, folded, folded.getLevel(), host.getBlockPos(), host.getOffset());
+        track(token, folded, host.getBlockPos(), site.index());
+        follow(token, folded, folded.getLevel(), host.getBlockPos(), site.index(), site.offset());
         for (ServerSubLevel child : Detached.children(folded)) {
             child.logicalPose().set(Detached.compose(folded.logicalPose(), Detached.relative(child)));
             child.updateLastPose();
@@ -155,7 +160,11 @@ public final class BuildSites {
     }
 
     public static boolean current(ServerLevel level, UUID token, ItemStack stack) {
-        int held = BuildHostBlockEntity.epoch(stack);
+        return current(level, token, stack, Bone.HEAD);
+    }
+
+    public static boolean current(ServerLevel level, UUID token, ItemStack stack, Bone bone) {
+        int held = Pieces.epoch(stack, bone);
         int stored = epoch(level, token);
         if (held == stored) return true;
         Long claimed = CLAIMED.get(token);
@@ -164,9 +173,13 @@ public final class BuildSites {
     }
 
     public static boolean settle(ServerLevel level, UUID token, ItemStack stack) {
-        if (!current(level, token, stack)) return false;
+        return settle(level, token, stack, Bone.HEAD);
+    }
+
+    public static boolean settle(ServerLevel level, UUID token, ItemStack stack, Bone bone) {
+        if (!current(level, token, stack, bone)) return false;
         int stored = epoch(level, token);
-        if (BuildHostBlockEntity.epoch(stack) != stored) BuildHostBlockEntity.stampEpoch(stack, stored);
+        if (Pieces.epoch(stack, bone) != stored) Pieces.stampEpoch(stack, bone, stored);
         return true;
     }
 
@@ -188,12 +201,14 @@ public final class BuildSites {
         CompoundTag saved = storage.getCopy(token);
         if (saved == null || !saved.hasUUID("uuid")) return null;
         Opened opened = new Opened(level, from);
-        ServerSubLevel hat = opened.open(saved.getUUID("uuid"), saved.getCompound("plot"));
+        stamp(from, saved);
+        ServerSubLevel hat = opened.open(saved, saved.getCompound("plot"));
         SuitYourselfApi.each(extension -> extension.restore(hat, saved));
         if (hat != null && riders) {
             for (Tag entry : saved.getList(CHILDREN, Tag.TAG_COMPOUND)) {
                 CompoundTag rider = (CompoundTag) entry;
-                ServerSubLevel child = opened.open(rider.getUUID("uuid"), rider.getCompound("plot"));
+                stamp(from, rider);
+                ServerSubLevel child = opened.open(rider, rider.getCompound("plot"));
                 if (child == null) {
                     opened.undo();
                     return null;
@@ -203,6 +218,7 @@ public final class BuildSites {
                 if (link != null) rider.put("relative", Detached.savePose(link));
                 Detached.rules(child, Rules.EDITABLE);
             }
+            opened.relink();
         }
         if (hat != null && from != level) {
             storage.remove(token);
@@ -220,10 +236,13 @@ public final class BuildSites {
         if (from == null) return null;
         HatStorage storage = HatStorage.getOrLoad(from);
         CompoundTag copy = storage.getCopy(token);
-        if (copy == null || !relocate(from, copy.getCompound("plot"))) return null;
+        if (copy == null) return null;
+        stamp(from, copy);
+        if (!relocate(from, copy.getCompound("plot"))) return null;
         copy.putUUID("uuid", UUID.randomUUID());
         for (Tag entry : copy.getList(CHILDREN, Tag.TAG_COMPOUND)) {
             CompoundTag rider = (CompoundTag) entry;
+            stamp(from, rider);
             if (!relocate(from, rider.getCompound("plot"))) return null;
             rider.putUUID("uuid", UUID.randomUUID());
         }
@@ -314,10 +333,13 @@ public final class BuildSites {
             }
             if (shared.isEmpty()) continue;
             storage.edit(token, tag -> {
+                List<CompoundTag> parts = new ArrayList<>();
+                parts.add(tag);
+                for (Tag entry : tag.getList(CHILDREN, Tag.TAG_COMPOUND)) parts.add((CompoundTag) entry);
                 List<CompoundTag> live = new ArrayList<>();
-                live.add(tag.getCompound("plot"));
-                for (Tag entry : tag.getList(CHILDREN, Tag.TAG_COMPOUND)) live.add(((CompoundTag) entry).getCompound("plot"));
+                for (CompoundTag part : parts) live.add(part.getCompound("plot"));
                 for (int i : shared) {
+                    stamp(level, parts.get(i));
                     int fromX = live.get(i).getInt("plot_x");
                     int fromZ = live.get(i).getInt("plot_z");
                     if (!relocate(level, live.get(i))) {
@@ -343,7 +365,7 @@ public final class BuildSites {
         ServerLevel hatLevel = site.hat().getLevel();
         if (hatLevel == level && site.host().equals(host)) return false;
         return hatLevel.isLoaded(site.host()) && hatLevel.getBlockEntity(site.host()) instanceof BuildHostBlockEntity owner
-                && token.equals(owner.getHat());
+                && owner.siteFor(token) != null;
     }
 
     public static boolean holds(UUID token, ServerLevel level, BlockPos host) {
@@ -376,8 +398,12 @@ public final class BuildSites {
     }
 
     public static void track(UUID token, ServerSubLevel hat, BlockPos host) {
+        track(token, hat, host, 0);
+    }
+
+    public static void track(UUID token, ServerSubLevel hat, BlockPos host, int index) {
         UNLOADING.remove(token);
-        SITES.put(token, new Site(hat, host));
+        SITES.put(token, new Site(hat, host, index));
         Detached.rules(hat, Rules.EDITABLE);
     }
 
@@ -387,6 +413,7 @@ public final class BuildSites {
         HatStorage storage = HatStorage.getOrLoad(hat.getLevel());
         if (!storage.edit(token, saved -> {
             saved.put("plot", hat.getPlot().save());
+            saved.remove(LINKED);
             saved.put(CHILDREN, riders(hat, false));
             SuitYourselfApi.each(extension -> extension.store(saved, hat));
         })) {
@@ -394,9 +421,9 @@ public final class BuildSites {
             saved.put(CHILDREN, riders(hat, false));
             storage.put(token, saved);
         }
-        BuildHostBlockEntity host = hostOf(hat);
-        if (host != null && token.equals(BuildHostBlockEntity.token(host.getActivator())))
-            storage.remember(token, host.getActivator(), hat.getLevel().registryAccess());
+        BuildHostBlockEntity.Site site = siteOf(hat);
+        if (site != null && token.equals(Pieces.token(site.stack(), site.bone())))
+            storage.remember(token, site.stack(), hat.getLevel().registryAccess());
     }
 
     public static CompoundTag payload(ServerSubLevel hat) {
@@ -429,9 +456,10 @@ public final class BuildSites {
         CompoundTag saved = from == null ? null : HatStorage.getOrLoad(from).peek(token);
         if (saved == null) return true;
         Opened opened = new Opened(level, from);
+        opened.adopt(saved, hat);
         for (Tag entry : saved.getList(CHILDREN, Tag.TAG_COMPOUND)) {
             CompoundTag rider = (CompoundTag) entry;
-            ServerSubLevel child = opened.open(rider.getUUID("uuid"), rider.getCompound("plot").copy());
+            ServerSubLevel child = opened.open(rider, rider.getCompound("plot").copy());
             if (child == null) {
                 opened.undo();
                 return false;
@@ -439,7 +467,29 @@ public final class BuildSites {
             Detached.attach(child, hat, Detached.loadPose(rider.getCompound("relative")));
             Detached.rules(child, Rules.EDITABLE);
         }
+        opened.relink();
         return true;
+    }
+
+    private static void stamp(ServerLevel level, CompoundTag part) {
+        if (part.contains(LINKED, Tag.TAG_COMPOUND) || !part.hasUUID("uuid")) return;
+        BlockPos corner = Plots.corner(level, part.getCompound("plot"));
+        if (corner == null) return;
+        CompoundTag linked = new CompoundTag();
+        linked.putUUID("uuid", part.getUUID("uuid"));
+        linked.putInt("x", corner.getX());
+        linked.putInt("z", corner.getZ());
+        part.put(LINKED, linked);
+    }
+
+    private record Link(UUID id, BlockPos corner) {
+        static @Nullable Link of(ServerLevel level, CompoundTag part) {
+            CompoundTag linked = part.getCompound(LINKED);
+            if (linked.hasUUID("uuid"))
+                return new Link(linked.getUUID("uuid"), new BlockPos(linked.getInt("x"), 0, linked.getInt("z")));
+            BlockPos corner = Plots.corner(level, part.getCompound("plot"));
+            return corner == null || !part.hasUUID("uuid") ? null : new Link(part.getUUID("uuid"), corner);
+        }
     }
 
     private static final class Opened {
@@ -454,10 +504,30 @@ public final class BuildSites {
             this.from = from;
         }
 
-        @Nullable ServerSubLevel open(UUID id, CompoundTag plot) {
+        private final List<ServerSubLevel> linked = new ArrayList<>();
+        private final Map<UUID, Relinks.Target> moved = new HashMap<>();
+
+        void adopt(CompoundTag saved, ServerSubLevel part) {
+            track(Link.of(from, saved), part);
+        }
+
+        private void track(@Nullable Link link, ServerSubLevel part) {
+            linked.add(part);
+            BlockPos corner = Plots.corner(part);
+            if (link == null || corner == null) return;
+            moved.put(link.id(), new Relinks.Target(part.getUniqueId(), corner.subtract(link.corner())));
+        }
+
+        void relink() {
+            Relinks.relink(linked, moved);
+        }
+
+        @Nullable ServerSubLevel open(CompoundTag saved, CompoundTag plot) {
+            Link link = Link.of(from, saved);
             int[] home = {plot.getInt("plot_x"), plot.getInt("plot_z")};
-            ServerSubLevel part = Detached.open(level, id, plot, from);
+            ServerSubLevel part = Detached.open(level, saved.getUUID("uuid"), plot, from);
             if (part == null) return null;
+            track(link, part);
             parts.add(part);
             homes.add(home);
             plots.add(plot);
@@ -604,12 +674,17 @@ public final class BuildSites {
     }
 
     public static @Nullable BuildHostBlockEntity hostOf(ServerSubLevel hat) {
+        BuildHostBlockEntity.Site site = siteOf(hat);
+        return site == null ? null : site.host();
+    }
+
+    public static @Nullable BuildHostBlockEntity.Site siteOf(ServerSubLevel hat) {
         UUID token = token(hat);
         if (token == null) return null;
         BlockPos pos = SITES.get(token).host();
         ServerLevel level = hat.getLevel();
         return level.isLoaded(pos) && level.getBlockEntity(pos) instanceof BuildHostBlockEntity host
-                && token.equals(host.getHat()) ? host : null;
+                ? host.siteFor(token) : null;
     }
 
     public static @Nullable BuildMirrorPayload mirror(UUID token, ServerPlayer viewer) {
@@ -671,7 +746,7 @@ public final class BuildSites {
                         }
             }
         }
-        return false;
+        return !Hosted.members(build).isEmpty();
     }
 
     public static boolean hasStoredBuild(CompoundTag saved) {
@@ -722,7 +797,7 @@ public final class BuildSites {
             ServerSubLevel restored = Detached.open(level, data.getUUID("uuid"), data.getCompound("plot"));
             SuitYourselfApi.each(extension -> extension.restore(restored, data));
             Site site = SITES.get(token);
-            if (restored != null && site != null) track(token, restored, site.host());
+            if (restored != null && site != null) track(token, restored, site.host(), site.index());
             if (restored != null) reattach(released, restored);
             return null;
         }
@@ -804,13 +879,17 @@ public final class BuildSites {
     }
 
     public static void follow(UUID token, ServerSubLevel hat, ServerLevel level, BlockPos host, int[] offset) {
+        follow(token, hat, level, host, 0, offset);
+    }
+
+    public static void follow(UUID token, ServerSubLevel hat, ServerLevel level, BlockPos host, int index, int[] offset) {
         Vector3d shift = new Vector3d(offset[0], offset[1], offset[2]);
         boolean hosted = Hosted.isRoot(hat);
         if (hosted) {
             Pose3d shown = new Pose3d();
-            if (stand(shown, hat, level, host, shift)) Hosted.present(hat, shown);
+            if (stand(shown, hat, level, host, index, shift)) Hosted.present(hat, shown);
         } else {
-            stand(hat.logicalPose(), hat, level, host, shift);
+            stand(hat.logicalPose(), hat, level, host, index, shift);
         }
         for (ServerSubLevel part : CarriedBuilds.parts(hat)) HatSeats.follow(part);
         Vector3d head = head(hat, shift);
@@ -844,14 +923,20 @@ public final class BuildSites {
     }
 
     public static boolean stand(Pose3d pose, SubLevel hat, Level level, BlockPos host, Vector3dc offset) {
+        return stand(pose, hat, level, host, 0, offset);
+    }
+
+    public static boolean stand(Pose3d pose, SubLevel hat, Level level, BlockPos host, int index, Vector3dc offset) {
         BlockState state = level.getBlockState(host);
         if (!(state.getBlock() instanceof BuildHostBlock block)) return false;
         BuildHostBlockEntity entity = level.getBlockEntity(host) instanceof BuildHostBlockEntity found ? found : null;
-        Vec3 anchor = entity != null ? entity.headCentre() : block.anchor(state);
+        BuildHostBlockEntity.Site site = entity == null ? null : entity.site(index);
+        Bone bone = site != null ? site.bone() : Bone.HEAD;
+        Vec3 anchor = site != null ? site.centre() : block.anchor(state);
         Vector3d centre = new Vector3d(host.getX() + anchor.x, host.getY() + anchor.y, host.getZ() + anchor.z);
-        Quaterniond orientation = new Quaterniond(entity != null ? entity.orientation() : block.orientation(state));
-        ItemStack headwear = entity != null ? entity.getActivator() : ItemStack.EMPTY;
-        double scale = scale(headwear);
+        Quaterniond orientation = new Quaterniond(site != null ? site.orientation() : block.orientation(state));
+        ItemStack stack = site != null ? site.stack() : ItemStack.EMPTY;
+        double scale = gridScale(stack, bone);
         SubLevel parent = Sable.HELPER.getContaining(level, host);
         if (parent != null && parent != hat) {
             Pose3dc parentPose = parent.logicalPose();
@@ -859,7 +944,7 @@ public final class BuildSites {
             orientation = new Quaterniond(parentPose.orientation()).mul(orientation);
             scale *= parentPose.scale().x();
         }
-        pose.rotationPoint().set(head(hat, offset, headwear));
+        pose.rotationPoint().set(rotationPoint(hat, bone, offset, stack));
         pose.position().set(centre);
         pose.orientation().set(orientation);
         pose.scale().set(scale);
@@ -867,21 +952,49 @@ public final class BuildSites {
     }
 
     public static void wear(Pose3d pose, SubLevel hat, LivingEntity wearer, Vector3dc offset, ItemStack headwear) {
-        double neck = NECK_LENGTH * Pym.entities().scaleOf(wearer);
-        pose.rotationPoint().set(head(hat, offset, headwear)).sub(0.0, neck / scale(headwear), 0.0);
-        pose.position().set(wearer.getX(), wearer.getEyeY() - neck, wearer.getZ());
-        pose.orientation().set(new Quaterniond()
-                .rotateY(Math.toRadians(180.0 - wearer.getYHeadRot()))
-                .rotateX(Math.toRadians(-wearer.getXRot())));
-        pose.scale().set(scale(headwear));
+        wear(pose, hat, wearer, offset, headwear, Bone.HEAD, null);
+    }
+
+    public static void wear(Pose3d pose, SubLevel hat, LivingEntity wearer, Vector3dc offset, ItemStack stack,
+                            Bone bone, @Nullable HumanoidArm arm) {
+        pose.set(WearerRig.frame(WearerRig.State.of(wearer, 1.0F), bone, arm,
+                rotationPoint(hat, bone, offset, stack), gridScale(stack, bone)));
     }
 
     public static void hold(SubLevel hat, Vector3dc position, Quaterniond orientation, ItemStack headwear) {
+        hold(hat, position, orientation, headwear, Bone.HEAD);
+    }
+
+    public static void hold(SubLevel hat, Vector3dc position, Quaterniond orientation, ItemStack stack, Bone bone) {
         Pose3d pose = hat.logicalPose();
-        pose.rotationPoint().set(head(hat, new Vector3d(), headwear));
+        pose.rotationPoint().set(rotationPoint(hat, bone, new Vector3d(), stack));
         pose.position().set(position);
         pose.orientation().set(orientation);
-        pose.scale().set(scale(headwear));
+        pose.scale().set(gridScale(stack, bone));
+    }
+
+    public static double gridScale(ItemStack stack, Bone bone) {
+        if (bone == Bone.HEAD) return scale(stack);
+        if (bone == Bone.HAND) return SUIT_SCALE;
+        return HardPointItem.SCALE;
+    }
+
+    public static Vector3d rotationPoint(SubLevel build, Bone bone, Vector3dc offset, ItemStack stack) {
+        if (bone == Bone.HEAD) return head(build, offset, stack);
+        return dummyCentre(build, bone).sub(offset);
+    }
+
+    public static BlockPos dummyOrigin(SubLevel build, Bone bone, int[] offset) {
+        int[] size = bone.dummy();
+        return build.getPlot().getCenterBlock().offset(-size[0] / 2 - offset[0], -size[1] / 2 - offset[1],
+                -size[2] / 2 - offset[2]);
+    }
+
+    public static Vector3d dummyCentre(SubLevel build, Bone bone) {
+        int[] size = bone.dummy();
+        BlockPos centre = build.getPlot().getCenterBlock();
+        return new Vector3d(centre.getX() - size[0] / 2 + size[0] / 2.0, centre.getY() - size[1] / 2 + size[1] / 2.0,
+                centre.getZ() - size[2] / 2 + size[2] / 2.0);
     }
 
     public static HeadwearFit fit(ItemStack headwear) {
