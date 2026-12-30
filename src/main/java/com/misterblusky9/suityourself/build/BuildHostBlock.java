@@ -1,6 +1,5 @@
 package com.misterblusky9.suityourself.build;
 
-import com.misterblusky9.suityourself.block.ModBlocks;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.block.BlockSubLevelAssemblyListener;
 import dev.ryanhcode.sable.sublevel.SubLevel;
@@ -51,6 +50,10 @@ public abstract class BuildHostBlock extends BaseEntityBlock implements BlockSub
         return true;
     }
 
+    public boolean accepts(SiteSpec site, ItemStack stack) {
+        return true;
+    }
+
     private static final List<SiteSpec> HAT_SITES = List.of(new SiteSpec(0, Bone.HEAD));
 
     public List<SiteSpec> sites(BlockState state) {
@@ -81,13 +84,21 @@ public abstract class BuildHostBlock extends BaseEntityBlock implements BlockSub
         return -1;
     }
 
-    protected BlockPos hostPos(BlockState state, BlockPos pos) {
+    public BlockPos hostPos(BlockState state, BlockPos pos) {
         return pos;
+    }
+
+    public @Nullable Bone.Part partAt(BuildHostBlockEntity host, BlockState state, Vec3 point) {
+        return null;
     }
 
     public abstract int scaffoldSize();
 
     public abstract BlockState scaffold();
+
+    public boolean guidesPlacement() {
+        return true;
+    }
 
     public abstract Vec3 anchor(BlockState state);
 
@@ -103,8 +114,8 @@ public abstract class BuildHostBlock extends BaseEntityBlock implements BlockSub
     @Override
     protected boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
         SubLevel selected = Sable.HELPER.getContaining(context.getLevel(), context.getClickedPos());
-        return selected != null && context.getLevel().getBlockState(selected.getPlot().getCenterBlock())
-                .is(ModBlocks.HAT_DUMMY.get());
+        return selected != null
+                && HatDummyBlock.isDummy(context.getLevel().getBlockState(selected.getPlot().getCenterBlock()));
     }
 
     @Override

@@ -9,7 +9,11 @@
     "IonThrusterEnergyRateMixin",
     "SolidFuelBurnRateMixin",
     "RcsHydrazineDrainMixin",
-    "ThrusterPlumeMixin"
+    "ThrusterPlumeMixin",
+    "WornThrustMixin"
+  ],
+  "client": [
+    "ShaderPlumeMergeMixin"
   ],
   "injectors": {
     "defaultRequire": 0

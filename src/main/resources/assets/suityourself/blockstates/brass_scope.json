@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=north,part=single": {
+      "model": "suityourself:block/brass_scope/single"
+    },
+    "facing=north,part=front": {
+      "model": "suityourself:block/brass_scope/front"
+    },
+    "facing=north,part=middle": {
+      "model": "suityourself:block/brass_scope/middle"
+    },
+    "facing=north,part=back": {
+      "model": "suityourself:block/brass_scope/back"
+    },
+    "facing=east,part=single": {
+      "model": "suityourself:block/brass_scope/single",
+      "y": 90
+    },
+    "facing=east,part=front": {
+      "model": "suityourself:block/brass_scope/front",
+      "y": 90
+    },
+    "facing=east,part=middle": {
+      "model": "suityourself:block/brass_scope/middle",
+      "y": 90
+    },
+    "facing=east,part=back": {
+      "model": "suityourself:block/brass_scope/back",
+      "y": 90
+    },
+    "facing=south,part=single": {
+      "model": "suityourself:block/brass_scope/single",
+      "y": 180
+    },
+    "facing=south,part=front": {
+      "model": "suityourself:block/brass_scope/front",
+      "y": 180
+    },
+    "facing=south,part=middle": {
+      "model": "suityourself:block/brass_scope/middle",
+      "y": 180
+    },
+    "facing=south,part=back": {
+      "model": "suityourself:block/brass_scope/back",
+      "y": 180
+    },
+    "facing=west,part=single": {
+      "model": "suityourself:block/brass_scope/single",
+      "y": 270
+    },
+    "facing=west,part=front": {
+      "model": "suityourself:block/brass_scope/front",
+      "y": 270
+    },
+    "facing=west,part=middle": {
+      "model": "suityourself:block/brass_scope/middle",
+      "y": 270
+    },
+    "facing=west,part=back": {
+      "model": "suityourself:block/brass_scope/back",
+      "y": 270
+    }
+  }
+}

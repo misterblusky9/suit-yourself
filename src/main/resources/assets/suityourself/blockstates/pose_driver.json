@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "powered=false": {
+      "model": "suityourself:block/suit_controller/walking"
+    },
+    "powered=true": {
+      "model": "suityourself:block/suit_controller/walking_powered"
+    }
+  }
+}

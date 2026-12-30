@@ -4,11 +4,10 @@ import com.misterblusky9.suityourself.block.HatStandBlock;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity.NameEgg;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
-import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.model.geom.ModelPart;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
@@ -44,14 +43,13 @@ public final class HatEggs {
         return (1.0D - PINHEAD_SCALE) * eyeHeight * (1.0D - NECK_OVER_EYE);
     }
 
-    public static void spin(PoseStack pose, int mode, ClientSubLevel mirror, Vector3d head, float partialTick) {
-        BoundingBox3ic bounds = mirror.getPlot().getBoundingBox();
+    public static void spin(PoseStack pose, int mode, double @Nullable [] bounds, Vector3d head, float partialTick) {
         ClientLevel level = Minecraft.getInstance().level;
         if (bounds == null || level == null) return;
         float angle = (level.getGameTime() % (long) SPIN_TICKS + partialTick) / SPIN_TICKS * Mth.TWO_PI;
-        float cx = (float) ((bounds.minX() + bounds.maxX() + 1) / 2.0 - head.x);
-        float cy = (float) ((bounds.minY() + bounds.maxY() + 1) / 2.0 - head.y);
-        float cz = (float) ((bounds.minZ() + bounds.maxZ() + 1) / 2.0 - head.z);
+        float cx = (float) ((bounds[0] + bounds[3]) / 2.0 - head.x);
+        float cy = (float) ((bounds[1] + bounds[4]) / 2.0 - head.y);
+        float cz = (float) ((bounds[2] + bounds[5]) / 2.0 - head.z);
         pose.translate(cx, cy, cz);
         pose.mulPose((mode == 0 ? Axis.XP : mode == 1 ? Axis.YP : Axis.ZP).rotation(angle));
         pose.translate(-cx, -cy, -cz);

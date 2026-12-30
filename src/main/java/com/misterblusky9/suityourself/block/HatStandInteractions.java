@@ -1,5 +1,6 @@
 package com.misterblusky9.suityourself.block;
 
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.misterblusky9.suityourself.api.SuitYourselfApi;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.PieceKind;
@@ -36,19 +37,21 @@ public final class HatStandInteractions {
             if (event.getItemStack().getItem() instanceof BlockItem) event.setUseItem(TriState.FALSE);
             return;
         }
+        if (event.getHand() == InteractionHand.MAIN_HAND && (BlueprintingTableBlock.picksUp(level, event.getPos(), event.getEntity())
+                || PieTinBlock.picksUp(level, event.getPos(), event.getEntity())))
+            event.setUseBlock(TriState.TRUE);
         ItemStack stack = event.getItemStack();
         PieceKind kind = PieceKind.of(stack);
-        if (kind == null || kind == PieceKind.HAND
+        if (kind == null || kind.held()
                 || stack.getItem() instanceof BlockItem && !Pieces.any(stack)) return;
         SubLevel subLevel = Sable.HELPER.getContaining(level, event.getPos());
-        if (subLevel == null || !level.getBlockState(subLevel.getPlot().getCenterBlock())
-                .is(ModBlocks.HAT_DUMMY.get())) return;
+        if (subLevel == null || !HatDummyBlock.isDummy(level.getBlockState(subLevel.getPlot().getCenterBlock()))) return;
         event.setCanceled(true);
         event.setCancellationResult(InteractionResult.SUCCESS);
     }
 
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (event.getLevel().getBlockState(event.getPos()).is(ModBlocks.HAT_DUMMY.get())) event.setCanceled(true);
+        if (HatDummyBlock.isDummy(event.getLevel().getBlockState(event.getPos()))) event.setCanceled(true);
     }
 
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {

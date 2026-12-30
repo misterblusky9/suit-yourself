@@ -33,6 +33,7 @@ import net.minecraft.world.inventory.ContainerListener;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -66,6 +67,7 @@ public final class CarriedBuilds {
         ServerSubLevel hat;
         final Set<UUID> riders = new HashSet<>();
         int kept;
+        boolean whole;
         ItemStack stack = ItemStack.EMPTY;
         @Nullable ServerPlayer wearer;
 
@@ -101,7 +103,7 @@ public final class CarriedBuilds {
     private static void keep(ServerLevel level, UUID token, Bone bone, BlockPos near, ItemStack stack,
                              Consumer<ServerSubLevel> pose, Runnable stamped, @Nullable ServerPlayer wearer) {
         if (BuildSites.live(token) != null || !BuildSites.settle(level, token, stack, bone)) {
-            BuildHostBlockEntity.strip(stack);
+            BuildHostBlockEntity.strip(stack, bone);
             return;
         }
         Live live = LIVE.get(token);
@@ -114,7 +116,7 @@ public final class CarriedBuilds {
             live = null;
         }
         if (live != null && live.kept == now && live.stack != stack) {
-            BuildHostBlockEntity.strip(stack);
+            BuildHostBlockEntity.strip(stack, bone);
             return;
         }
         if (live == null) {
@@ -137,7 +139,8 @@ public final class CarriedBuilds {
             Hosted.present(live.hat, shown);
         } else {
             pose.accept(live.hat);
-            if (BuildSites.hasBuild(live.hat)) BuildSites.tryHost(token, live.hat);
+            if (BuildSites.hasBuild(live.hat) || openRiders(live.hat) && BuildSites.hasBuild(live.hat))
+                BuildSites.tryHost(token, live.hat);
         }
         if (wearer != null) {
             for (ServerSubLevel part : parts(live.hat)) {
@@ -184,13 +187,16 @@ public final class CarriedBuilds {
 
     public static void flush(UUID token) {
         Live live = LIVE.get(token);
-        if (live != null && !live.hat.isRemoved()) save(token, live.hat, live.stack);
+        if (live != null && !live.hat.isRemoved()) save(token, live.hat, live.stack, live.whole);
     }
 
     public static boolean openRiders(ServerSubLevel hat) {
-        if (!Detached.children(hat).isEmpty()) return true;
         for (Map.Entry<UUID, Live> entry : LIVE.entrySet()) {
-            if (entry.getValue().hat == hat) return BuildSites.openRiders(hat.getLevel(), entry.getKey(), hat);
+            Live live = entry.getValue();
+            if (live.hat != hat) continue;
+            if (!live.whole) live.whole = !Detached.children(hat).isEmpty()
+                    || BuildSites.openRiders(hat.getLevel(), entry.getKey(), hat);
+            return live.whole;
         }
         return true;
     }
@@ -229,6 +235,7 @@ public final class CarriedBuilds {
 
     public static void onPlayerTick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        Aiming.tick(player);
         WearerRig.track(player);
         UUID wornHat = null;
         ItemStack hatStack = ItemStack.EMPTY;
@@ -243,7 +250,11 @@ public final class CarriedBuilds {
                 keep(player, token, bone, stack,
                         hat -> BuildSites.wear(hat.logicalPose(), hat, player, offset, stack, bone, piece.arm()), player);
                 Live live = LIVE.get(token);
-                if (bone.spot() && live != null && live.stack == stack) hardPoints.add(live.hat);
+                if (live != null && live.stack == stack && token.equals(Pieces.token(stack, bone))) {
+                    Pieces.stampName(stack, bone, live.hat.getName());
+                    Sight.refresh(stack, bone, live.hat);
+                }
+                if (bone.bodySpot() && live != null && live.stack == stack) hardPoints.add(live.hat);
             }
             if (piece.kind() == PieceKind.HEAD && BuildHostBlockEntity.token(stack) != null) {
                 wornHat = BuildHostBlockEntity.token(stack);
@@ -297,10 +308,8 @@ public final class CarriedBuilds {
             Live live = LIVE.get(token);
             boolean carried = live != null && live.kept >= now - 1 && live.stack != stack
                     && token.equals(Pieces.token(live.stack, bone));
-            if (carried || BuildSites.live(token) != null || !BuildSites.current(level, token, stack, bone)) {
-                BuildHostBlockEntity.strip(stack);
-                return;
-            }
+            if (carried || BuildSites.live(token) != null || !BuildSites.current(level, token, stack, bone))
+                BuildHostBlockEntity.strip(stack, bone);
         }
     }
 
@@ -316,6 +325,7 @@ public final class CarriedBuilds {
         Live live = LIVE.get(token);
         if (live == null || live.hat.isRemoved() || live.hat.getLevel() != player.serverLevel()
                 || !BuildSites.hasBuild(live.hat)) return;
+        if (!Hosted.isRoot(live.hat) && !openRiders(live.hat)) return;
         LIVE.remove(token);
         SuitYourselfApi.each(extension -> extension.forget(token));
         unseat(live.hat);
@@ -331,11 +341,11 @@ public final class CarriedBuilds {
         if (back != null) {
             live.hat = back;
             LIVE.put(token, live);
-            if (popped != null) save(token, back, head);
+            if (popped != null) save(token, back, head, live.whole);
         }
         if (popped == null) return;
         if (back == null) {
-            BuildHostBlockEntity.strip(head);
+            BuildHostBlockEntity.strip(head, Bone.HEAD);
             player.containerMenu.broadcastChanges();
         }
         RigidBodyHandle handle = RigidBodyHandle.of(popped);
@@ -384,7 +394,7 @@ public final class CarriedBuilds {
                 for (BlockPos pos : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(),
                         bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
                     BlockState state = part.getLevel().getBlockState(pos);
-                    if (!state.isAir() && !state.is(ModBlocks.HAT_DUMMY.get()) && test.test(state)) return true;
+                    if (!state.isAir() && !HatDummyBlock.isDummy(state) && test.test(state)) return true;
                 }
             }
         }
@@ -399,23 +409,26 @@ public final class CarriedBuilds {
         ServerSubLevel hat = Hosted.isRoot(live.hat) ? Hosted.unhost(live.hat) : live.hat;
         if (hat == null) return;
         BuildSites.disassemble(hat);
-        save(token, hat, live.stack);
+        save(token, hat, live.stack, live.whole);
+        SuitYourselfApi.each(extension -> extension.closing(hat));
         for (ServerSubLevel child : Detached.children(hat)) Detached.close(child);
         Detached.close(hat);
     }
 
-    private static void save(UUID token, ServerSubLevel hat, ItemStack stack) {
+    private static void save(UUID token, ServerSubLevel hat, ItemStack stack, boolean whole) {
         HatStorage storage = HatStorage.getOrLoad(hat.getLevel());
         if (!storage.contains(token)) return;
         storage.edit(token, saved -> {
-            if (changed(hat) || saved.contains(BuildSites.LINKED)) {
-                saved.put("plot", hat.getPlot().save());
+            if (!whole) BuildSites.stamp(hat.getLevel(), saved);
+            saved.put("plot", hat.getPlot().save());
+            Detached.storeName(saved, hat);
+            if (whole) {
                 saved.remove(BuildSites.LINKED);
+                BuildSites.storeRiders(saved, hat);
             }
-            BuildSites.storeRiders(saved, hat);
             SuitYourselfApi.each(extension -> extension.store(saved, hat));
         });
-        if (token.equals(BuildHostBlockEntity.token(stack))) storage.remember(token, stack, hat.getLevel().registryAccess());
+        if (Pieces.carries(stack, token)) storage.remember(token, stack, hat.getLevel().registryAccess());
     }
 
     static void unseat(ServerSubLevel hat) {
@@ -444,8 +457,12 @@ public final class CarriedBuilds {
         if (wornAt(event.getLevel(), event.getPos())) event.setCanceled(true);
     }
 
-    public static final TagKey<Block> WEARER_USABLE =
-            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(com.misterblusky9.suityourself.SuitYourself.MOD_ID, "wearer_usable"));
+    public static final TagKey<Block> WEARER_UNUSABLE =
+            TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(com.misterblusky9.suityourself.SuitYourself.MOD_ID, "wearer_unusable"));
+
+    public static boolean wearerUsable(BlockState state) {
+        return !state.is(WEARER_UNUSABLE) && !SuitYourselfApi.any(extension -> extension.isSeat(state));
+    }
 
     public static void onWearerUse(PlayerInteractEvent.RightClickBlock event) {
         Level level = event.getLevel();
@@ -453,11 +470,38 @@ public final class CarriedBuilds {
         if (player.isSpectator() || !wornAt(level, event.getPos()) || !wearerAt(level, event.getPos(), player)) return;
         event.setCanceled(true);
         BlockState state = level.getBlockState(event.getPos());
-        if (event.getHand() != InteractionHand.MAIN_HAND || !state.is(WEARER_USABLE)) {
+        if (!wearerUsable(state)) {
             event.setCancellationResult(InteractionResult.PASS);
             return;
         }
-        event.setCancellationResult(state.useWithoutItem(level, player, event.getHitVec()));
+        InteractionHand hand = event.getHand();
+        boolean onTin = onTin(level, event.getPos());
+        InteractionResult used = HeldBuilds.use(player, hand, as -> {
+            ItemInteractionResult result = state.useItemOn(player.getItemInHand(as), level, player, as, event.getHitVec());
+            if (result != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION || hand != InteractionHand.MAIN_HAND)
+                return result.result();
+            return state.useWithoutItem(level, player, event.getHitVec());
+        });
+        event.setCancellationResult(onTin ? still(used) : used);
+    }
+
+    public static void onWearerInteract(PlayerInteractEvent.EntityInteractSpecific event) {
+        Level level = event.getLevel();
+        Player player = event.getEntity();
+        BlockPos pos = event.getTarget().blockPosition();
+        if (!wornAt(level, pos) || !wearerAt(level, pos, player) || !onTin(level, pos)) return;
+        event.setCanceled(true);
+        event.setCancellationResult(still(event.getTarget().interactAt(player, event.getLocalPos(), event.getHand())));
+    }
+
+    private static InteractionResult still(InteractionResult result) {
+        return result.shouldSwing() ? InteractionResult.CONSUME : result;
+    }
+
+    private static boolean onTin(Level level, BlockPos pos) {
+        if (level.isClientSide())
+            return com.misterblusky9.suityourself.client.BuildMirrors.onTin(Sable.HELPER.getContaining(level, pos));
+        return Handle.of(carrier(level, pos)) == Handle.PIE_TIN;
     }
 
     private static boolean wearerAt(Level level, BlockPos pos, Player player) {
@@ -466,6 +510,28 @@ public final class CarriedBuilds {
         ServerSubLevel root = rootHat(Sable.HELPER.getContaining(level, pos));
         Live live = root == null ? null : live(root);
         return live != null && live.wearer == player;
+    }
+
+    public static @Nullable ServerPlayer wearer(Level level, BlockPos pos) {
+        if (level.isClientSide()) return null;
+        ServerSubLevel root = rootHat(Sable.HELPER.getContaining(level, pos));
+        Live live = root == null ? null : live(root);
+        return live == null || live.hat.isRemoved() ? null : live.wearer;
+    }
+
+    static @Nullable ServerPlayer holder(ServerSubLevel root) {
+        Live live = live(root);
+        if (live == null || live.hat.isRemoved() || live.wearer == null) return null;
+        for (InteractionHand hand : InteractionHand.values())
+            if (live.wearer.getItemInHand(hand) == live.stack) return live.wearer;
+        return null;
+    }
+
+    public static ItemStack carrier(Level level, BlockPos pos) {
+        if (level.isClientSide()) return ItemStack.EMPTY;
+        ServerSubLevel root = rootHat(Sable.HELPER.getContaining(level, pos));
+        Live live = root == null ? null : live(root);
+        return live == null ? ItemStack.EMPTY : live.stack;
     }
 
     private static boolean wornAt(Level level, BlockPos pos) {
@@ -526,13 +592,6 @@ public final class CarriedBuilds {
         return parts;
     }
 
-    private static boolean changed(ServerSubLevel hat) {
-        for (ServerSubLevel part : parts(hat))
-            for (var holder : part.getPlot().getLoadedChunks())
-                if (holder.getChunk().isUnsaved()) return true;
-        return false;
-    }
-
     public static @Nullable BuildMirrorPayload mirror(UUID token, ServerPlayer viewer) {
         Live live = LIVE.get(token);
         if (live == null || live.hat.getLevel() != viewer.serverLevel()) return null;
@@ -547,7 +606,8 @@ public final class CarriedBuilds {
     public static void onLevelSave(LevelEvent.Save event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         for (Map.Entry<UUID, Live> entry : LIVE.entrySet()) {
-            if (entry.getValue().hat.getLevel() == level) save(entry.getKey(), entry.getValue().hat, entry.getValue().stack);
+            if (entry.getValue().hat.getLevel() == level) save(entry.getKey(), entry.getValue().hat, entry.getValue().stack,
+                    entry.getValue().whole);
         }
     }
 

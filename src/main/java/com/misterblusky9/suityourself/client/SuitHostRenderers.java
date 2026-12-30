@@ -1,18 +1,20 @@
 package com.misterblusky9.suityourself.client;
 
 import com.misterblusky9.suityourself.SuitYourself;
+import com.misterblusky9.suityourself.block.BlueprintingTableBlockEntity;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
-import com.misterblusky9.suityourself.block.MannequinBlock;
 import com.misterblusky9.suityourself.block.MannequinBlockEntity;
 import com.misterblusky9.suityourself.block.ModBlockEntities;
+import com.misterblusky9.suityourself.block.PieTinBlockEntity;
+import com.misterblusky9.suityourself.build.Bone;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.BuildSites;
+import com.misterblusky9.suityourself.build.Handle;
 import com.misterblusky9.suityourself.build.Pieces;
 import com.misterblusky9.suityourself.build.WearerRig;
 import com.misterblusky9.suityourself.item.HardPointItem;
 import com.misterblusky9.pym.api.client.Portrait;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -27,6 +29,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
@@ -40,6 +43,9 @@ public final class SuitHostRenderers {
 
     public static void register(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.MANNEQUIN.get(), Mannequin::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.SHAFTED_HARD_POINT.get(), context -> new ShaftedHardPointRenderer());
+        event.registerBlockEntityRenderer(ModBlockEntities.BLUEPRINTING_TABLE.get(), context -> new BlueprintingTable());
+        event.registerBlockEntityRenderer(ModBlockEntities.PIE_TIN.get(), context -> new PieTin());
     }
 
     public static void drawSites(BuildHostBlockEntity host, float partialTick, PoseStack pose, MultiBufferSource buffers,
@@ -53,7 +59,7 @@ public final class SuitHostRenderers {
             Vec3 anchor = site.centre(partialTick);
             Vector3d point = BuildSites.rotationPoint(mirror, site.bone(),
                     BuildMirrors.easedOffset(token, site.offset(), partialTick), stack);
-            float scale = (float) BuildSites.gridScale(stack, site.bone());
+            float scale = (float) site.scale();
             pose.pushPose();
             pose.translate(anchor.x, anchor.y, anchor.z);
             pose.mulPose(new Quaternionf(site.orientation(partialTick)));
@@ -62,6 +68,44 @@ public final class SuitHostRenderers {
             HatRendering.drawHat(token, mirror, point, HatStandBlockEntity.NameEgg.NONE, stack.hasFoil(), pose, buffers,
                     light, overlay, partialTick);
             pose.popPose();
+        }
+    }
+
+    public static final class BlueprintingTable implements BlockEntityRenderer<BlueprintingTableBlockEntity> {
+        @Override
+        public void render(BlueprintingTableBlockEntity table, float partialTick, PoseStack pose, MultiBufferSource buffers,
+                           int light, int overlay) {
+            ItemStack stack = table.mounted();
+            if (stack.isEmpty()) return;
+            Vec3 centre = table.mountCentre();
+            float scale = (float) HardPointItem.SCALE;
+            Handle handle = Handle.of(stack);
+            pose.pushPose();
+            pose.translate(centre.x, centre.y, centre.z);
+            pose.mulPose(new Quaternionf(table.mountOrientation()));
+            pose.scale(scale, scale, scale);
+            if (handle == null) HardPointModel.draw(HardPointModel.shafted(stack, Bone.HARD_POINT), pose, buffers, light, overlay);
+            else HandleRendering.drawHandle(stack, handle, false, pose, buffers, light, overlay);
+            pose.popPose();
+            drawSites(table, partialTick, pose, buffers, light, overlay);
+        }
+
+        @Override
+        public AABB getRenderBoundingBox(BlueprintingTableBlockEntity table) {
+            return new AABB(table.getBlockPos()).inflate(4.0);
+        }
+    }
+
+    public static final class PieTin implements BlockEntityRenderer<PieTinBlockEntity> {
+        @Override
+        public void render(PieTinBlockEntity tin, float partialTick, PoseStack pose, MultiBufferSource buffers, int light,
+                           int overlay) {
+            drawSites(tin, partialTick, pose, buffers, light, overlay);
+        }
+
+        @Override
+        public AABB getRenderBoundingBox(PieTinBlockEntity tin) {
+            return new AABB(tin.getBlockPos()).inflate(4.0);
         }
     }
 
@@ -84,7 +128,7 @@ public final class SuitHostRenderers {
                 pose.mulPose(new Quaternionf(mannequin.siteOrientation(site, partialTick)));
                 float scale = (float) HardPointItem.SCALE;
                 pose.scale(scale, scale, scale);
-                HardPointModel.draw(pose, buffers, light, overlay);
+                HardPointModel.draw(HardPointModel.shafted(site), pose, buffers, light, overlay);
                 pose.popPose();
             }
         }
@@ -104,7 +148,12 @@ public final class SuitHostRenderers {
         @Override
         public void render(MannequinBlockEntity mannequin, float partialTick, PoseStack pose, MultiBufferSource buffers,
                            int light, int overlay) {
-            float yaw = mannequin.getBlockState().getValue(MannequinBlock.FACING).toYRot();
+            drawBody(mannequin, partialTick, pose, buffers, light, overlay);
+            drawSites(mannequin, partialTick, pose, buffers, light, overlay);
+        }
+
+        public void drawBody(MannequinBlockEntity mannequin, float partialTick, PoseStack pose, MultiBufferSource buffers,
+                             int light, int overlay) {
             float[] posed = mannequin.pose(partialTick);
             figure.head.yRot = (float) Math.toRadians(posed[0]);
             figure.head.xRot = (float) Math.toRadians(posed[1]);
@@ -114,15 +163,11 @@ public final class SuitHostRenderers {
             turn(figure.rightLeg, posed[6], posed[7], true);
             turn(figure.leftLeg, posed[8], posed[9], false);
             pose.pushPose();
-            pose.translate(0.5, 0.0, 0.5);
-            pose.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
-            pose.scale(-1.0F, -1.0F, 1.0F);
-            pose.translate(0.0, -1.501, 0.0);
+            pose.mulPose(new Matrix4f(mannequin.root(partialTick)));
             figure.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(FIGURE)), light, overlay);
             drawArmor(mannequin, pose, buffers, light, partialTick);
             pose.popPose();
             drawHardPoints(mannequin, partialTick, pose, buffers, light, overlay);
-            drawSites(mannequin, partialTick, pose, buffers, light, overlay);
         }
 
         @Override

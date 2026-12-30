@@ -6,11 +6,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
-import net.neoforged.fml.ModList;
 
 public final class AeroPropellers {
-    public static final boolean LOADED = ModList.get().isLoaded("aeronautics");
-
     public static void write(Entity entity, CompoundTag entry) {
         if (!(entity instanceof PropellerBearingContraptionEntity propeller)) return;
         Direction facing = propeller.getBearingEntity() == null ? propeller.direction

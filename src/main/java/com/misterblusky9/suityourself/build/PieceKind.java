@@ -1,6 +1,7 @@
 package com.misterblusky9.suityourself.build;
 
 import com.misterblusky9.suityourself.item.HardPointItem;
+import com.misterblusky9.suityourself.item.HeldBuildItem;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.ItemStack;
@@ -31,6 +32,10 @@ public enum PieceKind {
             Bone.LEFT_THIGH_OUTER, Bone.LEFT_LEG_FRONT, Bone.LEFT_LEG_OUTER, Bone.WAIST_BACK)),
     FEET(EquipmentSlot.FEET, List.of(Bone.RIGHT_SOLE, Bone.LEFT_SOLE)),
     HAND(EquipmentSlot.MAINHAND, List.of(Bone.HAND)),
+    TOOL(EquipmentSlot.MAINHAND, List.of(Bone.TOOL_HARD_POINT)),
+    GUN(EquipmentSlot.MAINHAND, List.of(Bone.GUN_NECK, Bone.GUN_HARD_POINT)),
+    SHIELD(EquipmentSlot.MAINHAND, List.of(Bone.SHIELD_GRIP, Bone.SHIELD_HARD_POINT)),
+    PIE_TIN(EquipmentSlot.MAINHAND, List.of(Bone.PIE_TIN)),
     HARD_POINT(null, List.of(Bone.HARD_POINT));
 
     private final @Nullable EquipmentSlot slot;
@@ -49,20 +54,32 @@ public enum PieceKind {
         return bones;
     }
 
+    public boolean held() {
+        return slot == EquipmentSlot.MAINHAND;
+    }
+
     public Bone primary() {
         return bones.getFirst();
+    }
+
+    public @Nullable Bone hardPoint() {
+        return held() && bones.getLast().spot() ? bones.getLast() : null;
     }
 
     public static @Nullable PieceKind of(ItemStack stack) {
         if (stack.isEmpty()) return null;
         if (stack.getItem() instanceof HardPointItem) return HARD_POINT;
+        if (stack.getItem() instanceof HeldBuildItem) {
+            Handle handle = Handle.of(stack);
+            return handle == null ? HAND : handle.kind();
+        }
         EquipmentSlot slot = stack.getEquipmentSlot();
         if (slot == null) {
             Equipable equipable = Equipable.get(stack);
             slot = equipable == null ? null : equipable.getEquipmentSlot();
         }
         if (slot != null) {
-            for (PieceKind kind : values()) if (kind != HAND && kind.slot == slot) return kind;
+            for (PieceKind kind : values()) if (!kind.held() && kind.slot == slot) return kind;
         }
         if (stack.getMaxStackSize() == 1 && (stack.is(Tags.Items.TOOLS) || stack.getItem() instanceof TieredItem))
             return HAND;
@@ -72,7 +89,7 @@ public enum PieceKind {
     public static @Nullable PieceKind wornFrom(EquipmentSlot slot, ItemStack stack) {
         PieceKind kind = of(stack);
         if (kind == null) return null;
-        if (kind == HAND) return slot.getType() == EquipmentSlot.Type.HAND ? HAND : null;
+        if (kind.held()) return slot.getType() == EquipmentSlot.Type.HAND ? kind : null;
         return kind.slot == slot ? kind : null;
     }
 }

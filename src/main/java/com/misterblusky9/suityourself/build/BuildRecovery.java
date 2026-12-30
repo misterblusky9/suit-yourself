@@ -5,6 +5,7 @@ import com.misterblusky9.suityourself.SuitYourself;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
 import com.misterblusky9.suityourself.compat.WornHats;
 import com.misterblusky9.suityourself.item.ModDataComponents;
+import com.misterblusky9.suityourself.item.ModItems;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -69,7 +70,7 @@ public final class BuildRecovery implements LostAndFound.Source {
         List<LostAndFound.Entry> found = new ArrayList<>();
         for (Found next : newest) {
             if (!placed.add(next.token())) continue;
-            if (!carries(next.carrier(), next.token())) {
+            if (!Pieces.carries(next.carrier(), next.token())) {
                 found.add(placeholder(next));
                 continue;
             }
@@ -135,14 +136,14 @@ public final class BuildRecovery implements LostAndFound.Source {
         return BuildSites.live(token) == null && !CarriedBuilds.holds(token);
     }
 
-    private static boolean carries(ItemStack carrier, UUID token) {
-        for (Bone bone : Pieces.built(carrier)) if (token.equals(Pieces.token(carrier, bone))) return true;
-        return false;
-    }
-
     private LostAndFound.Entry placeholder(Found found) {
-        ItemStack item = new ItemStack(Items.LEATHER_HELMET);
-        item.set(ModDataComponents.HEADWEAR_LAYER.get(), HatStandBlockEntity.LAYER_REMOVED);
+        ItemStack item;
+        if (found.carrier().isEmpty()) {
+            item = new ItemStack(Items.LEATHER_HELMET);
+            item.set(ModDataComponents.HEADWEAR_LAYER.get(), HatStandBlockEntity.LAYER_REMOVED);
+        } else {
+            item = new ItemStack(ModItems.HARD_POINT.get());
+        }
         BuildHostBlockEntity.restore(item, found.token(), HatStorage.getOrLoad(found.level()).epoch(found.token()));
         return new LostAndFound.Entry(this, List.of(found.token()), found.level(), item, true,
                 found.modified());

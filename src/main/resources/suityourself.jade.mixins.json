@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.misterblusky9.suityourself.compat.jade.mixin",
+  "plugin": "com.misterblusky9.suityourself.compat.jade.JadeMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "JadeTargetMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.misterblusky9.suityourself.compat.pocket.mixin",
+  "plugin": "com.misterblusky9.suityourself.compat.pocket.PocketMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "PocketTabScreenMixin",
+    "PocketTabSectionMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

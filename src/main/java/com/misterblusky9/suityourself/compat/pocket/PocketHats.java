@@ -1,5 +1,6 @@
 package com.misterblusky9.suityourself.compat.pocket;
 
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.misterblusky9.pocket.compat.Hats;
 import com.misterblusky9.pym.api.Hosted;
 import com.misterblusky9.suityourself.SuitYourself;
@@ -11,7 +12,9 @@ import com.misterblusky9.suityourself.build.BuildHostBlock;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.build.BuildSites;
 import com.misterblusky9.suityourself.build.CarriedBuilds;
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.misterblusky9.suityourself.build.HatLocks;
+import com.misterblusky9.suityourself.build.Pieces;
 import com.misterblusky9.suityourself.item.ModDataComponents;
 import com.misterblusky9.suityourself.item.ModItems;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -39,6 +42,7 @@ import org.joml.Vector3dc;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -56,6 +60,7 @@ public final class PocketHats implements Hats.Bridge, SuitExtension {
         aliasLegacyIds();
         NeoForge.EVENT_BUS.addListener(PocketHats::onChunkLoad);
         NeoForge.EVENT_BUS.addListener(PocketHats::onServerTick);
+        NeoForge.EVENT_BUS.addListener(PocketHeldBuilds::register);
     }
 
     private static ResourceLocation pocket(String path) {
@@ -122,7 +127,22 @@ public final class PocketHats implements Hats.Bridge, SuitExtension {
 
     @Override
     public boolean isDummy(BlockState state) {
-        return state.is(ModBlocks.HAT_DUMMY.get());
+        return HatDummyBlock.isDummy(state);
+    }
+
+    @Override
+    public boolean takesGlue(Level level, BlockPos pos) {
+        return HatDummyBlock.isHardPoint(level.getBlockState(pos)) || HatDummyBlock.isNeck(level, pos);
+    }
+
+    @Override
+    public void wake(ServerLevel level, BlockPos pos) {
+        if (takesGlue(level, pos)) BuildSites.wake(level, pos);
+    }
+
+    @Override
+    public boolean holds(ServerLevel level, BlockPos pos) {
+        return Hats.holdsGlue(level, pos);
     }
 
     @Override
@@ -215,7 +235,7 @@ public final class PocketHats implements Hats.Bridge, SuitExtension {
 
     @Override
     public @Nullable UUID token(ItemStack stack) {
-        return BuildHostBlockEntity.token(stack);
+        return Pieces.lead(stack);
     }
 
     @Override
@@ -262,6 +282,17 @@ public final class PocketHats implements Hats.Bridge, SuitExtension {
     @Override
     public void store(CompoundTag saved, ServerSubLevel hat) {
         Hats.storeAlignment(saved, hat);
+        Hats.storeWelds(saved, hat);
+    }
+
+    @Override
+    public void relinked(ServerLevel level, CompoundTag saved, Map<UUID, ServerSubLevel> parts) {
+        Hats.restoreWelds(level, saved, parts);
+    }
+
+    @Override
+    public void closing(ServerSubLevel hat) {
+        Hats.forgetWelds(hat);
     }
 
     @Override

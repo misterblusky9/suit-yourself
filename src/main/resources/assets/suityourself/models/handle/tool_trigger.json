@@ -1,0 +1,83 @@
+{
+  "textures": {
+    "trigger": "minecraft:block/redstone_torch_off",
+    "particle": "#trigger"
+  },
+  "elements": [
+    {
+      "name": "trigger_idle",
+      "from": [
+        7.125,
+        2.725,
+        7.125
+      ],
+      "to": [
+        8.875,
+        3.525,
+        8.875
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            9,
+            6,
+            8,
+            7
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "east": {
+          "uv": [
+            8,
+            6,
+            7,
+            7
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "south": {
+          "uv": [
+            8,
+            6,
+            7,
+            7
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "west": {
+          "uv": [
+            9,
+            7,
+            8,
+            8
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "up": {
+          "uv": [
+            8,
+            7,
+            7,
+            8
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "down": {
+          "uv": [
+            8,
+            7,
+            7,
+            8
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        }
+      }
+    }
+  ]
+}

@@ -10,10 +10,12 @@ public final class HarnessView {
     private static final double LEVEL_RATE = 8.0D;
     private static final double LEVELLED = Math.toRadians(0.1D);
     private static final double NEAR_LOOK = 0.5D;
+    private static final double TWIST_EASE = 0.15D;
 
     private final Quaterniond frame = new Quaterniond();
     private final Vector3d plumb = new Vector3d(0.0D, 1.0D, 0.0D);
     private @Nullable Quaterniond body;
+    private double twist;
     private double yaw;
     private double pitch;
     private long seen = System.nanoTime();
@@ -64,15 +66,15 @@ public final class HarnessView {
         pitch = newPitch;
     }
 
-    public void turn(double yawDegrees, double pitchDegrees, boolean gliding) {
+    public void turn(double yawDegrees, double pitchDegrees, double contact) {
         Vector3d up = up();
         Vector3d axis = new Vector3d(up);
         double upright = plumb.lengthSquared();
-        if (!gliding && upright > 1.0E-6D) {
+        if (contact > 0 && upright > 1.0E-6D) {
             Vector3d look = look();
             Vector3d steady = new Vector3d(plumb).normalize();
             if (steady.dot(up) < 0.0D) steady.negate();
-            axis.mul(steady.dot(up)).fma(steady.dot(look), look).lerp(up, 1.0D - upright);
+            axis.mul(steady.dot(up)).fma(steady.dot(look), look).lerp(up, 1.0D - upright * contact);
         }
         double angle = -Math.toRadians(yawDegrees) * axis.length();
         if (Math.abs(angle) > 1.0E-12D) {
@@ -91,7 +93,10 @@ public final class HarnessView {
         if (body != null) {
             Quaterniond change = new Quaterniond(orientation).mul(new Quaterniond(body).conjugate());
             double along = change.x * look.x + change.y * look.y + change.z * look.z;
-            bank(look, 2.0D * Math.atan2(change.w < 0.0D ? -along : along, Math.abs(change.w)));
+            twist += 2.0D * Math.atan2(change.w < 0.0D ? -along : along, Math.abs(change.w));
+            double eased = twist * (1.0D - Math.exp(-seconds / TWIST_EASE));
+            bank(look, eased);
+            twist -= eased;
         }
         body = new Quaterniond(orientation);
         Vector3d right = orientation.transform(new Vector3d(1.0D, 0.0D, 0.0D));
@@ -107,6 +112,7 @@ public final class HarnessView {
 
     public boolean level(double seconds) {
         body = null;
+        twist = 0.0D;
         plumb.set(0.0D, 1.0D, 0.0D);
         double roll = roll() * Math.exp(-LEVEL_RATE * seconds);
         boolean levelled = Math.abs(Math.toRadians(roll)) < LEVELLED;

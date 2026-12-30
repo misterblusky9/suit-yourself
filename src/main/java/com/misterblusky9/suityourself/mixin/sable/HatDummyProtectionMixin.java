@@ -1,9 +1,11 @@
 package com.misterblusky9.suityourself.mixin.sable;
 
-import com.misterblusky9.suityourself.block.ModBlocks;
 import com.misterblusky9.suityourself.build.BuildSites;
+import com.misterblusky9.suityourself.build.CarriedBuilds;
 import com.misterblusky9.suityourself.build.HatDummyBlock;
+import com.misterblusky9.suityourself.build.ShaftedHardPointBlock;
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -22,8 +24,9 @@ public abstract class HatDummyProtectionMixin {
         LevelChunk chunk = (LevelChunk) (Object) this;
         if (HatDummyBlock.editing() || !(chunk.getLevel() instanceof ServerLevel level)) return;
         BlockState previous = chunk.getBlockState(pos);
-        if (previous.is(ModBlocks.HAT_DUMMY.get()) && previous != replacement
-                && BuildSites.isAttached(Sable.HELPER.getContaining(level, pos)))
+        if (!HatDummyBlock.isDummy(previous) || previous == replacement) return;
+        SubLevel build = Sable.HELPER.getContaining(level, pos);
+        if (BuildSites.isAttached(build) || ShaftedHardPointBlock.isShafted(previous) && CarriedBuilds.belongsToHat(build))
             cir.setReturnValue(previous);
     }
 }

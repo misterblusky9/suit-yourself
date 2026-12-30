@@ -2,6 +2,7 @@ package com.misterblusky9.suityourself.client;
 
 import com.misterblusky9.suityourself.build.Bone;
 import com.misterblusky9.suityourself.build.BuildSites;
+import com.misterblusky9.suityourself.build.HeldBuilds;
 import com.misterblusky9.suityourself.build.Pieces;
 import com.misterblusky9.suityourself.build.WearerRig;
 import dev.ryanhcode.sable.companion.math.Pose3d;
@@ -33,8 +34,7 @@ public final class WornHatFrame {
         if (state.unusual()) return null;
         ItemStack stack = piece.stack();
         int[] offset = Pieces.offset(stack, piece.bone());
-        return WearerRig.frame(state, piece.bone(), piece.arm(),
-                BuildSites.rotationPoint(build, piece.bone(), new Vector3d(offset[0], offset[1], offset[2]), stack),
-                BuildSites.gridScale(stack, piece.bone()));
+        return HeldBuilds.frame(state, stack, piece.bone(), piece.arm(),
+                BuildSites.rotationPoint(build, piece.bone(), new Vector3d(offset[0], offset[1], offset[2]), stack));
     }
 }

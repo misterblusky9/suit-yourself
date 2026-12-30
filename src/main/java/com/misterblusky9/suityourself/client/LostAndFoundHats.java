@@ -2,8 +2,8 @@ package com.misterblusky9.suityourself.client;
 
 import com.misterblusky9.pym.api.client.LostAndFoundView;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
-import com.misterblusky9.suityourself.block.ModBlocks;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.misterblusky9.suityourself.item.ModDataComponents;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
@@ -46,7 +46,7 @@ public final class LostAndFoundHats {
                     for (int x = 0; x < 16; x++)
                         for (int z = 0; z < 16; z++) {
                             BlockState state = section.getBlockState(x, y, z);
-                            if (!state.isAir() && !state.is(ModBlocks.HAT_DUMMY.get())) return true;
+                            if (!state.isAir() && !HatDummyBlock.isMount(state)) return true;
                         }
             }
         }

@@ -3,11 +3,15 @@ package com.misterblusky9.suityourself.api.client;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3dc;
 
@@ -32,6 +36,23 @@ public interface SuitClientExtension {
         return false;
     }
 
+    abstract class CursorHit extends HitResult {
+        protected CursorHit(Vec3 location) {
+            super(location);
+        }
+
+        public abstract void use(LocalPlayer player);
+
+        @Override
+        public Type getType() {
+            return Type.ENTITY;
+        }
+    }
+
+    default @Nullable CursorHit pick(ClientSubLevel part, Vec3 from, Vec3 to) {
+        return null;
+    }
+
     default void mirrored(UUID token, CompoundTag mirror) {}
 
     default void forget(UUID token) {}
@@ -43,6 +64,8 @@ public interface SuitClientExtension {
     }
 
     default void draw(UUID token, ClientSubLevel part, Vector3dc origin, PoseStack pose, MultiBufferSource buffers, int light) {}
+
+    default void extents(UUID token, ClientSubLevel part, Consumer<AABB> extents) {}
 
     default void egg(HatStandBlockEntity.NameEgg egg, ClientSubLevel part) {}
 

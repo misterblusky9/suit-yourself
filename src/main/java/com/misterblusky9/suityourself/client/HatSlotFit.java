@@ -2,13 +2,12 @@ package com.misterblusky9.suityourself.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
-import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.client.ClientHooks;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -16,10 +15,9 @@ import org.joml.Vector3f;
 public final class HatSlotFit {
     private static final float HEADWEAR_HALF = 0.3F;
 
-    public static void apply(PoseStack pose, ItemDisplayContext context, boolean leftHand, ClientSubLevel mirror,
+    public static void apply(PoseStack pose, ItemDisplayContext context, boolean leftHand, double @Nullable [] bounds,
                              Vector3d head, Vector3d frame, boolean upsideDown, float headwearScale) {
         if (context != ItemDisplayContext.GUI) return;
-        BoundingBox3ic bounds = mirror.getPlot().getBoundingBox();
         if (bounds == null) return;
         BakedModel model = Minecraft.getInstance().getItemRenderer().getItemModelShaper().getItemModel(Items.PLAYER_HEAD);
         PoseStack probe = new PoseStack();
@@ -36,9 +34,9 @@ public final class HatSlotFit {
         float[] box = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
         for (int corner = 0; corner < 8; corner++) {
             include(matrix, box,
-                    ((corner & 1) == 0 ? bounds.minX() : bounds.maxX() + 1) - frame.x,
-                    ((corner & 2) == 0 ? bounds.minY() : bounds.maxY() + 1) - frame.y,
-                    ((corner & 4) == 0 ? bounds.minZ() : bounds.maxZ() + 1) - frame.z);
+                    ((corner & 1) == 0 ? bounds[0] : bounds[3]) - frame.x,
+                    ((corner & 2) == 0 ? bounds[1] : bounds[4]) - frame.y,
+                    ((corner & 4) == 0 ? bounds[2] : bounds[5]) - frame.z);
         }
         if (headwearScale > 0.0F) {
             float half = HEADWEAR_HALF * headwearScale;

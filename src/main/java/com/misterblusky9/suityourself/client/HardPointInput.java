@@ -1,5 +1,7 @@
 package com.misterblusky9.suityourself.client;
 
+import com.misterblusky9.suityourself.block.BlueprintingTableBlock;
+import com.misterblusky9.suityourself.block.BlueprintingTableBlockEntity;
 import com.misterblusky9.suityourself.block.MannequinBlock;
 import com.misterblusky9.suityourself.block.MannequinBlockEntity;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
@@ -39,6 +41,8 @@ import org.joml.Vector3d;
 
 public final class HardPointInput {
     private static final double PICK_RADIUS = 6.0 / 16.0;
+    private static final double LOOK_RADIUS = 3.0 / 16.0;
+    private static final double LOOK_STEP = 0.1;
     private static final AABB[] PREPLACE_BOXES = {box(5.2, 5.2, -4.0, 10.53328, 10.53328, 16.0)};
     private static final AABB[] HARD_POINT_BOXES = {box(0.0, 0.0, 0.0, 16.0, 16.0, 4.0),
             box(5.2, 5.2, 4.0, 10.53328, 10.53328, 20.0)};
@@ -78,8 +82,13 @@ public final class HardPointInput {
         mode = Mode.NONE;
         if (player == null || level == null || minecraft.screen != null) return;
         mode = mode(player);
-        if (mode == Mode.NONE || !(minecraft.hitResult instanceof BlockHitResult hit)
-                || hit.getType() != HitResult.Type.BLOCK) return;
+        if (mode == Mode.NONE) return;
+        host = tableAhead(player, level, minecraft.hitResult);
+        if (host != null) {
+            aimAtTable(player, hardPoints(level, host), false);
+            return;
+        }
+        if (!(minecraft.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
         BlockPos pos = hit.getBlockPos();
         BlockState state = level.getBlockState(pos);
         int preferred = -1;
@@ -91,20 +100,25 @@ public final class HardPointInput {
             host = BuildMirrors.host(subLevel);
             preferred = BuildMirrors.hostSite(subLevel);
         }
-        if (host == null || !(level.getBlockEntity(host) instanceof MannequinBlockEntity mannequin)) {
+        BuildHostBlockEntity entity = hardPoints(level, host);
+        if (entity == null) {
             host = null;
             return;
         }
+        if (entity instanceof BlueprintingTableBlockEntity) {
+            aimAtTable(player, entity, true);
+            return;
+        }
         if (preferred >= 0) {
-            BuildHostBlockEntity.Site site = mannequin.site(preferred);
+            BuildHostBlockEntity.Site site = entity.site(preferred);
             if (site != null && shows(mode, site)) target = preferred;
             return;
         }
         Vec3 at = hit.getLocation();
         double best = PICK_RADIUS * PICK_RADIUS;
-        for (BuildHostBlockEntity.Site site : mannequin.sites()) {
+        for (BuildHostBlockEntity.Site site : entity.sites()) {
             if (!shows(mode, site)) continue;
-            double distance = centre(mannequin, site, 1.0F).distanceToSqr(at);
+            double distance = centre(entity, site, 1.0F).distanceToSqr(at);
             if (distance > best) continue;
             best = distance;
             target = site.index();
@@ -125,9 +139,48 @@ public final class HardPointInput {
         PacketDistributor.sendToServer(new HardPointPayload(host, target, mount));
     }
 
-    private static Vec3 centre(MannequinBlockEntity mannequin, BuildHostBlockEntity.Site site, float partialTick) {
-        Vec3 local = mannequin.siteCentre(site, partialTick);
-        BlockPos pos = mannequin.getBlockPos();
+    private static @Nullable BuildHostBlockEntity hardPoints(ClientLevel level, @Nullable BlockPos pos) {
+        if (pos == null || !(level.getBlockEntity(pos) instanceof BuildHostBlockEntity entity)) return null;
+        return entity instanceof MannequinBlockEntity || entity instanceof BlueprintingTableBlockEntity ? entity : null;
+    }
+
+    private static @Nullable BlockPos tableAhead(LocalPlayer player, ClientLevel level, @Nullable HitResult hit) {
+        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
+            if (level.getBlockState(block.getBlockPos()).getBlock() instanceof BlueprintingTableBlock) return block.getBlockPos();
+            if (Sable.HELPER.getContaining(level, block.getBlockPos()) != null) return null;
+        }
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getViewVector(1.0F);
+        double reach = player.blockInteractionRange();
+        if (hit != null && hit.getType() != HitResult.Type.MISS) reach = Math.min(reach, hit.getLocation().distanceTo(eye));
+        for (double along = 0.0; along < reach; along += LOOK_STEP) {
+            BlockPos under = BlockPos.containing(eye.add(look.scale(along))).below();
+            if (level.getBlockState(under).getBlock() instanceof BlueprintingTableBlock) return under;
+        }
+        return null;
+    }
+
+    private static void aimAtTable(LocalPlayer player, @Nullable BuildHostBlockEntity table, boolean onBuild) {
+        if (table == null) return;
+        for (BuildHostBlockEntity.Site site : table.sites())
+            if (shows(mode, site) && (onBuild || onLook(player, table, site))) target = site.index();
+    }
+
+    private static boolean onLook(LocalPlayer player, BuildHostBlockEntity entity, BuildHostBlockEntity.Site site) {
+        Vec3 centre = centre(entity, site, 1.0F);
+        if (Sable.HELPER.getContaining(entity.getLevel(), entity.getBlockPos()) instanceof ClientSubLevel parent) {
+            Vector3d at = parent.renderPose(1.0F).transformPosition(new Vector3d(centre.x, centre.y, centre.z));
+            centre = new Vec3(at.x, at.y, at.z);
+        }
+        Vec3 look = player.getViewVector(1.0F);
+        Vec3 toward = centre.subtract(player.getEyePosition());
+        double along = toward.dot(look);
+        return along > 0.0 && toward.subtract(look.scale(along)).lengthSqr() < LOOK_RADIUS * LOOK_RADIUS;
+    }
+
+    private static Vec3 centre(BuildHostBlockEntity entity, BuildHostBlockEntity.Site site, float partialTick) {
+        Vec3 local = entity.siteCentre(site, partialTick);
+        BlockPos pos = entity.getBlockPos();
         return local.add(pos.getX(), pos.getY(), pos.getZ());
     }
 
@@ -135,8 +188,9 @@ public final class HardPointInput {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        if (minecraft.options.hideGui || level == null || host == null || mode == Mode.NONE
-                || !(level.getBlockEntity(host) instanceof MannequinBlockEntity mannequin)) return;
+        if (minecraft.options.hideGui || level == null || host == null || mode == Mode.NONE) return;
+        BuildHostBlockEntity entity = hardPoints(level, host);
+        if (entity == null) return;
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         ClientSubLevel parent = Sable.HELPER.getContaining(level, host) instanceof ClientSubLevel sub && !sub.isRemoved()
                 ? sub : null;
@@ -144,13 +198,13 @@ public final class HardPointInput {
         PoseStack pose = event.getPoseStack();
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         int light = LevelRenderer.getLightColor(level, host);
-        for (BuildHostBlockEntity.Site site : mannequin.sites()) {
+        for (BuildHostBlockEntity.Site site : entity.sites()) {
             if (!shows(mode, site)) continue;
             boolean targeted = site.index() == target;
             if (mode == Mode.REMOVE && !targeted) continue;
-            Vec3 local = centre(mannequin, site, partialTick);
+            Vec3 local = centre(entity, site, partialTick);
             Vector3d at = new Vector3d(local.x, local.y, local.z);
-            Quaterniond orientation = mannequin.siteOrientation(site, partialTick);
+            Quaterniond orientation = entity.siteOrientation(site, partialTick);
             double scale = HardPointItem.SCALE;
             if (parent != null) {
                 Pose3dc parentPose = parent.renderPose(partialTick);

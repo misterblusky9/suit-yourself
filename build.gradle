@@ -29,6 +29,10 @@ sourceSets {
         compileClasspath += main.output + main.compileClasspath
         runtimeClasspath += main.output + main.runtimeClasspath
     }
+    shots {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
 }
 
 def localPym = findProject(':pym') != null
@@ -63,6 +67,9 @@ neoForge {
         }
         suityourself_pocket {
             sourceSet(sourceSets.pockettest)
+        }
+        suityourself_shots {
+            sourceSet(sourceSets.shots)
         }
     }
 
@@ -105,9 +112,19 @@ neoForge {
             loadedMods = devMods([sy_mod_id, 'suityourself_pocket'])
         }
 
+        ['mirror', 'scopes'].each { part ->
+            create("${part}Shots") {
+                client()
+                sourceSet = sourceSets.shots
+                gameDirectory = file("runs/shots-${part}")
+                systemProperty 'suityourself.shots', part
+                loadedMods = devMods([sy_mod_id, 'suityourself_shots'])
+            }
+        }
+
         configureEach {
             logLevel = org.slf4j.event.Level.INFO
-            jvmArguments.addAll '-Xmx6G'
+            jvmArguments.addAll name.endsWith('Shots') ? '-Xmx2G' : '-Xmx6G'
         }
     }
 
@@ -115,10 +132,40 @@ neoForge {
     addModdingDependenciesTo sourceSets.gametest
     addModdingDependenciesTo sourceSets.flighttest
     addModdingDependenciesTo sourceSets.pockettest
+    addModdingDependenciesTo sourceSets.shots
 }
 
 configurations {
     aeronauticsBundle
+    sableBundle
+}
+
+abstract class ExtractVeil extends DefaultTask {
+    @InputFiles abstract ConfigurableFileCollection getSable()
+    @OutputDirectory abstract DirectoryProperty getInto()
+    @Inject abstract ArchiveOperations getArchives()
+    @Inject abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void extract() {
+        def out = into.get().asFile
+        def unpack = { File jar, String wanted ->
+            files.copy {
+                from(archives.zipTree(jar)) { include "META-INF/jarjar/${wanted}-*.jar" }
+                into out
+                eachFile { it.path = it.name }
+                includeEmptyDirs = false
+            }
+        }
+        files.delete { delete out }
+        unpack(sable.singleFile, 'veil')
+        unpack(out.listFiles().find { it.name.startsWith('veil-') }, 'glsl-processor')
+    }
+}
+
+tasks.register('extractVeil', ExtractVeil) {
+    sable.from(configurations.sableBundle)
+    into = layout.buildDirectory.dir('veil')
 }
 
 tasks.register('extractSimulated', Copy) {
@@ -142,15 +189,20 @@ dependencies {
     pockettestRuntimeOnly(pocket) { if (it instanceof ExternalModuleDependency) transitive = false }
 
     implementation "maven.modrinth:T9PomCSv:fg9dTRz9"
+    sableBundle "maven.modrinth:T9PomCSv:fg9dTRz9"
+    compileOnly fileTree(dir: layout.buildDirectory.dir('veil'), include: '*.jar').builtBy('extractVeil')
     compileOnly "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
 
-    compileOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
-    compileOnly "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
+    implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    implementation "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
     compileOnly "dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}"
-    compileOnly "com.tterrag.registrate:Registrate:${registrate_version}"
+    runtimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
+    implementation "com.tterrag.registrate:Registrate:${registrate_version}"
+    implementation "maven.modrinth:oWaK0Q19:demX2roU"
     aeronauticsBundle "maven.modrinth:oWaK0Q19:demX2roU"
     compileOnly fileTree(dir: layout.buildDirectory.dir('simulated'), include: '*.jar')
             .builtBy('extractSimulated')
+    implementation "maven.modrinth:t5W7Jfwy:nKHizsl6"
 
     compileOnly "maven.modrinth:hNGBYvQN:hwxjOCxE"
     compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
@@ -162,20 +214,13 @@ dependencies {
     compileOnly "maven.modrinth:moonlight:yBea1yLM"
     compileOnly "maven.modrinth:jade:15.10.6+neoforge"
     compileOnly("maven.modrinth:ApkoHNO9:wejNGLcX") { transitive = false }
+    compileOnly "maven.modrinth:GWp4jCJj:bOiDu0LS"
 
-    flighttestRuntimeOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
-    flighttestRuntimeOnly "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
-    flighttestRuntimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
-    flighttestRuntimeOnly "com.tterrag.registrate:Registrate:${registrate_version}"
-    flighttestRuntimeOnly "maven.modrinth:oWaK0Q19:demX2roU"
     flighttestRuntimeOnly "maven.modrinth:ApkoHNO9:wejNGLcX"
 
-    pockettestRuntimeOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
-    pockettestRuntimeOnly "net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}"
-    pockettestRuntimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
-    pockettestRuntimeOnly "com.tterrag.registrate:Registrate:${registrate_version}"
-    pockettestRuntimeOnly "maven.modrinth:oWaK0Q19:demX2roU"
-    pockettestRuntimeOnly "maven.modrinth:t5W7Jfwy:nKHizsl6"
+    pockettestCompileOnly "maven.modrinth:GWp4jCJj:bOiDu0LS"
+    pockettestRuntimeOnly "maven.modrinth:GWp4jCJj:bOiDu0LS"
+    pockettestRuntimeOnly "maven.modrinth:B3pb093D:hZ6B2Z0x"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
@@ -200,6 +245,7 @@ neoForge.ideSyncTask generateModMetadata
 
 tasks.named('jar', Jar) {
     from(file('LICENSE.md'))
+    from(file('THIRD_PARTY.md'))
 }
 
 idea {

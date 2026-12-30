@@ -37,9 +37,9 @@ public final class MannequinBlockEntity extends BuildHostBlockEntity {
     public static final int LEFT_ARM = 2;
     public static final int RIGHT_LEG = 3;
     public static final int LEFT_LEG = 4;
-    public static final int LAST_POSED = LEFT_LEG;
+    public static final int TORSO = 5;
+    public static final int LAST_POSED = TORSO;
     private static final int POSE_VALUES = (LAST_POSED + 1) * 2;
-    private static final int OLD_POSE_VALUES = 6;
     private static final Map<Player, MannequinBlockEntity> TURNING = new WeakHashMap<>();
     private static final int TURN_INTERVAL = 4;
     private static final float SHOWN_RATE = 0.6F;
@@ -50,6 +50,7 @@ public final class MannequinBlockEntity extends BuildHostBlockEntity {
     private static final float PITCH_LIMIT = 60.0F;
     private static final Reach ARM_REACH = new Reach(180.0, 60.0, 180.0, 45.0);
     private static final Reach LEG_REACH = new Reach(90.0, 90.0, 45.0, 15.0);
+    private static final Reach TORSO_REACH = new Reach(0.0, 105.0, 90.0, 90.0);
     private static final double POLE_REACH = Math.sin(Math.toRadians(DETENT));
     private static final double TOUCH = 1.0E-4;
     private static final Bone.Part[] PARTS = {Bone.Part.HEAD, Bone.Part.RIGHT_ARM, Bone.Part.LEFT_ARM,
@@ -104,7 +105,22 @@ public final class MannequinBlockEntity extends BuildHostBlockEntity {
 
     private WearerRig.State state(float[] pose, Vector3d feet) {
         return WearerRig.State.posed(feet, facing(), pose[0], pose[1], 1.0,
-                new WearerRig.Limbs(pose[2], pose[3], pose[4], pose[5], pose[6], pose[7], pose[8], pose[9]));
+                new WearerRig.Limbs(pose[2], pose[3], pose[4], pose[5], pose[6], pose[7], pose[8], pose[9],
+                        pose[10], pose[11]));
+    }
+
+    public Matrix4d root(float partialTick) {
+        return WearerRig.root(state(pose(partialTick), new Vector3d(0.5, 0.0, 0.5)));
+    }
+
+    public WearerRig.State figure(float partialTick) {
+        return state(level != null && level.isClientSide ? pose(partialTick) : target, worldFeet());
+    }
+
+    private Quaterniond tilt(float[] pose) {
+        Vector3d turn = WearerRig.limbRotation(pose[TORSO * 2], pose[TORSO * 2 + 1], true);
+        Quaterniond frame = new Quaterniond().rotateY(Math.toRadians(180.0 - facing())).rotateZ(Math.PI);
+        return new Quaterniond(frame).rotateZ(turn.z).rotateY(turn.y).rotateX(turn.x).mul(frame.invert());
     }
 
     private Pose3d frame(Site site, float[] pose) {
@@ -178,6 +194,19 @@ public final class MannequinBlockEntity extends BuildHostBlockEntity {
         return NONE;
     }
 
+    public @Nullable Bone.Part bodyPartAt(Vec3 point) {
+        int part = partAt(point);
+        return part == NONE ? null : PARTS[part];
+    }
+
+    public boolean dressedAt(Vec3 point) {
+        int part = partAt(point);
+        if (part == NONE) return false;
+        for (Site site : sites())
+            if (site.bone().part() == PARTS[part] && !site.stack().isEmpty()) return true;
+        return false;
+    }
+
     public static @Nullable MannequinBlockEntity turning(Player player) {
         MannequinBlockEntity mannequin = TURNING.get(player);
         if (mannequin == null || !mannequin.isRemoved()) return mannequin;
@@ -219,6 +248,19 @@ public final class MannequinBlockEntity extends BuildHostBlockEntity {
         return new Vec2(target[part * 2], target[part * 2 + 1]);
     }
 
+    public void drivePose(float[] angles, int mask) {
+        boolean changed = false;
+        for (int part = RIGHT_ARM; part <= TORSO; part++) {
+            if ((mask & (1 << part)) == 0) continue;
+            int i = part * 2;
+            if (target[i] == angles[i] && target[i + 1] == angles[i + 1]) continue;
+            target[i] = angles[i];
+            target[i + 1] = angles[i + 1];
+            changed = true;
+        }
+        if (changed) sync();
+    }
+
     public @Nullable Vec2 aimed(Player player, int part) {
         if (part < HEAD || part > LAST_POSED) return null;
         Vec3 eye = player.getEyePosition();
@@ -233,14 +275,20 @@ public final class MannequinBlockEntity extends BuildHostBlockEntity {
         if (away.lengthSqr() > TURN_RANGE * TURN_RANGE) return null;
         Vec3 look = ahead.subtract(eye).normalize();
         Vec3 toPlayer = away.normalize();
-        Vec3 forward = look.subtract(toPlayer.scale(2.0 * look.dot(toPlayer)));
         Vec2 current = current(part);
-        if (part == HEAD) return head(forward, current);
+        Quaterniond untilt = part == TORSO ? new Quaterniond() : tilt(target).invert();
+        if (part == HEAD) return head(untilted(untilt, look.subtract(toPlayer.scale(2.0 * look.dot(toPlayer)))), current);
         Vec3 level = new Vec3(away.x, 0.0, away.z);
         Vec3 across = level.lengthSqr() > 1.0E-6 ? level.normalize() : toPlayer;
+        Vec3 forward = untilted(untilt, look.subtract(across.scale(2.0 * look.dot(across))));
+        if (part == TORSO) return limb(forward, current, true, TORSO_REACH);
         boolean leg = part == RIGHT_LEG || part == LEFT_LEG;
-        return limb(look.subtract(across.scale(2.0 * look.dot(across))), current,
-                part == RIGHT_ARM || part == RIGHT_LEG, leg ? LEG_REACH : ARM_REACH);
+        return limb(forward, current, part == RIGHT_ARM || part == RIGHT_LEG, leg ? LEG_REACH : ARM_REACH);
+    }
+
+    private static Vec3 untilted(Quaterniond untilt, Vec3 direction) {
+        Vector3d turned = untilt.transform(new Vector3d(direction.x, direction.y, direction.z));
+        return new Vec3(turned.x, turned.y, turned.z);
     }
 
     private Vec2 head(Vec3 forward, Vec2 current) {
@@ -344,7 +392,7 @@ public final class MannequinBlockEntity extends BuildHostBlockEntity {
     protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.read(tag, registries, clientPacket);
         int[] pose = tag.getIntArray("Pose");
-        boolean known = pose.length == POSE_VALUES || pose.length == OLD_POSE_VALUES;
+        boolean known = pose.length <= POSE_VALUES && pose.length % 2 == 0;
         for (int i = 0; i < POSE_VALUES; i++) target[i] = known && i < pose.length ? pose[i] : 0.0F;
         if (loaded && clientPacket) return;
         loaded = true;

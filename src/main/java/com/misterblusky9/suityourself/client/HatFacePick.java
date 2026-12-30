@@ -56,6 +56,7 @@ public final class HatFacePick {
     }
 
     public static void refine(float partialTick) {
+        if (MannequinAim.looking()) return;
         target = null;
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -86,7 +87,7 @@ public final class HatFacePick {
     private static @Nullable Graze graze(ClientLevel level, ClientSubLevel mirror, float partialTick, Vec3 eye, Vec3 end) {
         BlockPos hostPos = BuildMirrors.host(mirror);
         if (hostPos == null || !(level.getBlockEntity(hostPos) instanceof BuildHostBlockEntity host)
-                || !(host.getBlockState().getBlock() instanceof BuildHostBlock block)) return null;
+                || !(host.getBlockState().getBlock() instanceof BuildHostBlock block) || !block.guidesPlacement()) return null;
         int size = block.scaffoldSize();
         BlockPos origin = BuildSites.scaffoldOrigin(mirror, size, host.getOffset());
         AABB box = new AABB(Vec3.atLowerCornerOf(origin), Vec3.atLowerCornerOf(origin.offset(size, size, size)));
@@ -170,7 +171,9 @@ public final class HatFacePick {
         boolean dummy = HatDummyBlock.isScaffold(level.getBlockState(pos));
         if (!dummy && !level.getBlockState(pos).isAir()
                 || !(Sable.HELPER.getContaining(level, pos) instanceof ClientSubLevel mirror)
-                || BuildMirrors.host(mirror) == null) return null;
+                || BuildMirrors.host(mirror) == null
+                || level.getBlockState(BuildMirrors.host(mirror)).getBlock() instanceof BuildHostBlock host
+                && !host.guidesPlacement()) return null;
         BlockPos cell = dummy ? pos.relative(hit.getDirection()) : pos;
         if (!level.getBlockState(cell).isAir()) return null;
         return new Outlined(mirror, cell);

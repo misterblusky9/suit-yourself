@@ -1,5 +1,6 @@
 package com.misterblusky9.suityourself.advancement;
 
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import java.util.function.Function;
 import com.misterblusky9.suityourself.SuitYourself;
 import com.misterblusky9.suityourself.block.ModBlocks;
@@ -204,7 +205,7 @@ public final class HatAdvancements {
                 for (int y = bounds.minY(); y <= bounds.maxY(); y++)
                     for (int z = bounds.minZ(); z <= bounds.maxZ(); z++) {
                         BlockState state = level.getBlockState(pos.set(x, y, z));
-                        if (state.isAir() || state.is(ModBlocks.HAT_DUMMY.get())) continue;
+                        if (state.isAir() || HatDummyBlock.isDummy(state)) continue;
                         if (state.is(Blocks.TINTED_GLASS)) tinted = true;
                         double block = PhysicsBlockPropertyHelper.getMass(level, pos, state);
                         if (Double.isFinite(block) && block > 0.0D) mass += block;

@@ -22,8 +22,9 @@ public final class SchematicHats {
         template(schematic);
     }
 
-    private static String scaffold() {
-        return ModBlocks.HAT_DUMMY.getId().toString();
+    private static Set<String> scaffolds() {
+        return Set.of(ModBlocks.HAT_DUMMY.getId().toString(), ModBlocks.HARD_POINT.getId().toString(),
+                ModBlocks.SHAFTED_HARD_POINT.getId().toString());
     }
 
     private static Set<String> stands() {
@@ -33,7 +34,7 @@ public final class SchematicHats {
     private static boolean scaffolded(CompoundTag template) {
         ListTag palette = template.getList("palette", Tag.TAG_COMPOUND);
         for (int i = 0; i < palette.size(); i++)
-            if (scaffold().equals(palette.getCompound(i).getString("Name"))) return true;
+            if (scaffolds().contains(palette.getCompound(i).getString("Name"))) return true;
         return false;
     }
 
@@ -42,7 +43,7 @@ public final class SchematicHats {
         for (int i = 0; i < palette.size(); i++) {
             CompoundTag state = palette.getCompound(i);
             String name = state.getString("Name");
-            if (scaffold().equals(name)) {
+            if (scaffolds().contains(name)) {
                 state.putString("Name", "minecraft:air");
                 state.remove("Properties");
             } else if (stands().contains(name) && state.getCompound("Properties").contains(BuildHostBlock.ACTIVE.getName())) {

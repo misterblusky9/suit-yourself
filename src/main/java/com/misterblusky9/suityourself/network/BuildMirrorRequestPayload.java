@@ -3,14 +3,11 @@ package com.misterblusky9.suityourself.network;
 import com.misterblusky9.suityourself.SuitYourself;
 import com.misterblusky9.suityourself.build.BuildSites;
 import com.misterblusky9.suityourself.build.CarriedBuilds;
-import com.misterblusky9.suityourself.build.HatStorage;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.UUIDUtil;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -35,11 +32,7 @@ public record BuildMirrorRequestPayload(UUID token) implements CustomPacketPaylo
             PacketDistributor.sendToPlayer(player, carried);
             return;
         }
-        ServerLevel stored = BuildSites.storedIn(player.serverLevel(), token);
-        CompoundTag saved = stored == null ? null : HatStorage.getOrLoad(stored).getCopy(token);
-        CompoundTag plot = saved == null ? new CompoundTag() : saved.getCompound("plot");
-        PacketDistributor.sendToPlayer(player,
-                new BuildMirrorPayload(token, plot, BuildSites.mirrorChildren(player.serverLevel(), token)));
+        PacketDistributor.sendToPlayer(player, BuildSites.storedMirror(player.serverLevel(), token));
     }
 
     @Override

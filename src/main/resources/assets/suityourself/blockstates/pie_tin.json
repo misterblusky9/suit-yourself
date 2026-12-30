@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "suityourself:block/pie_tin"
+    },
+    "facing=west": {
+      "model": "suityourself:block/pie_tin",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "suityourself:block/pie_tin",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "suityourself:block/pie_tin",
+      "y": 270
+    }
+  }
+}

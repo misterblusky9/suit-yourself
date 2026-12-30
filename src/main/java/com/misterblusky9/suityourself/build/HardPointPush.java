@@ -3,12 +3,12 @@ package com.misterblusky9.suityourself.build;
 import com.misterblusky9.pym.api.Hosted;
 import com.misterblusky9.pym.api.Pym;
 import com.misterblusky9.suityourself.item.HardPointItem;
-import com.misterblusky9.suityourself.item.PhysicsHarnessItem;
 import com.misterblusky9.suityourself.mixin.ServerGamePacketListenerAccessor;
 import com.misterblusky9.suityourself.network.HardPointPushPayload;
 import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -27,7 +27,8 @@ import java.util.WeakHashMap;
 
 public final class HardPointPush {
     public static final double HARD_POINT_FUEL = 1.0D;
-    private static final double PLAYER_MASS = 200.0D;
+    public static final double HARD_POINT_THRUST = 0.1D;
+    private static final double PLAYER_MASS = 100.0D;
     private static final double AIR_DRAG = 0.005D;
     private static final double TICK = 0.05D;
     private static final double TICKS = 20.0D;
@@ -35,18 +36,54 @@ public final class HardPointPush {
     private static final Map<ServerPlayer, Vec3> LAST = new WeakHashMap<>();
     private static final Map<ServerPlayer, double[]> ALLOWANCE = new WeakHashMap<>();
     private static final Map<ServerPlayer, List<ServerSubLevel>> WORN = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Kick> KICKS = new WeakHashMap<>();
+
+    private record Kick(Vector3d impulse, double mass) {}
+
+    public static void kick(ServerSubLevel build, Vector3d impulse) {
+        ServerSubLevel root = CarriedBuilds.rootHat(build);
+        ServerPlayer holder = root == null ? null : CarriedBuilds.holder(root);
+        if (holder == null || !impulse.isFinite()) return;
+        double scale = root.logicalPose().scale().x();
+        build.logicalPose().orientation().transform(impulse).mul(scale * scale * scale);
+        KICKS.merge(holder, new Kick(impulse, Hosted.mass(root)),
+                (before, next) -> new Kick(next.impulse().add(before.impulse()), Math.max(before.mass(), next.mass())));
+    }
 
     public static double fuelFactor(@Nullable Level level, BlockPos pos) {
         return scaleAt(level, pos) == 1.0D ? 1.0D : HARD_POINT_FUEL;
     }
 
+    public static double thrustFactor(ServerSubLevel subLevel) {
+        return scaleOf(subLevel) == 1.0D ? 1.0D : HARD_POINT_THRUST;
+    }
+
     public static double scaleAt(@Nullable Level level, BlockPos pos) {
         if (level == null || level.isClientSide()) return 1.0D;
-        ServerSubLevel root = CarriedBuilds.rootHat(Sable.HELPER.getContaining(level, pos));
+        return scaleOf(Sable.HELPER.getContaining(level, pos));
+    }
+
+    private static double scaleOf(@Nullable SubLevel subLevel) {
+        ServerSubLevel root = CarriedBuilds.rootHat(subLevel);
         if (root == null) return 1.0D;
         for (List<ServerSubLevel> worn : WORN.values()) if (worn.contains(root)) return HardPointItem.SCALE;
         BuildHostBlockEntity.Site site = BuildSites.siteOf(root);
-        return site != null && site.bone().spot() ? HardPointItem.SCALE : 1.0D;
+        return site != null && site.bone().bodySpot() ? HardPointItem.SCALE : 1.0D;
+    }
+
+    public static double playerMass(double playerScale) {
+        double scale = playerScale * HardPointItem.SCALE;
+        return PLAYER_MASS * scale * scale * scale;
+    }
+
+    public static @Nullable ServerPlayer wearerOf(ServerSubLevel hardPoint) {
+        for (Map.Entry<ServerPlayer, List<ServerSubLevel>> entry : WORN.entrySet())
+            if (!entry.getKey().isRemoved() && entry.getValue().contains(hardPoint)) return entry.getKey();
+        return null;
+    }
+
+    public static List<ServerSubLevel> hardPoints(ServerPlayer player) {
+        return WORN.getOrDefault(player, List.of());
     }
 
     public static double allowance(ServerPlayer player) {
@@ -63,12 +100,13 @@ public final class HardPointPush {
         Vec3 last = LAST.put(player, player.position());
         if (hardPoints.isEmpty()) WORN.remove(player);
         else WORN.put(player, List.copyOf(hardPoints));
-        if (hardPoints.isEmpty() || player.isPassenger()) return;
-        Vector3d push = new Vector3d();
+        Kick kick = KICKS.remove(player);
+        if (hardPoints.isEmpty() && kick == null || player.isPassenger()) return;
+        Vector3d push = kick == null ? new Vector3d() : kick.impulse();
         List<Hosted.Thrust> thrusts = new ArrayList<>();
         Matrix3d drag = new Matrix3d().zero();
         Vector3d aeroLift = new Vector3d();
-        double mass = 0.0D;
+        double mass = kick == null ? 0.0D : kick.mass();
         for (ServerSubLevel hardPoint : hardPoints) {
             if (!Hosted.isRoot(hardPoint)) continue;
             push.add(Hosted.push(hardPoint));
@@ -79,14 +117,12 @@ public final class HardPointPush {
             mass += Hosted.mass(hardPoint);
         }
         boolean still = aeroLift.lengthSquared() == 0.0D && drag.m00() == 0.0D && drag.m11() == 0.0D && drag.m22() == 0.0D;
-        boolean airborne = !player.onGround() && !player.getAbilities().flying;
-        if (push.lengthSquared() == 0.0D && thrusts.isEmpty() && still && !airborne) return;
+        boolean aeroActive = !hardPoints.isEmpty() && SuitDynamics.aeroActive(player);
         double playerScale = Pym.entities().scaleOf(player);
-        double scale = playerScale * HardPointItem.SCALE;
         double gravity = player.getAttributeValue(Attributes.GRAVITY);
         double sable = DimensionPhysicsData.getGravity(player.level()).length();
         if (sable <= 0.0D) return;
-        double playerMass = PLAYER_MASS * scale * scale * scale;
+        double playerMass = playerMass(playerScale);
         double total = playerMass + mass;
         double factor = gravity / (total * sable * TICK);
         Vector3d centre = BodyPoses.centre(player);
@@ -96,19 +132,19 @@ public final class HardPointPush {
                     new Vector3d(thrust.position()).sub(centre)));
         }
         double air = factor * TICKS;
-        HardPointPushPayload.Spin spin = PhysicsHarnessItem.worn(player)
+        HardPointPushPayload.Spin spin = !hardPoints.isEmpty() && SuitDynamics.active(player)
                 ? spin(player, hardPoints, centre, factor, air, total, playerMass / total) : HardPointPushPayload.Spin.none();
         HardPointPushPayload.Aero aero = still ? HardPointPushPayload.Aero.none() : new HardPointPushPayload.Aero(new double[] {
                 drag.m00() * air, drag.m10() * air, drag.m20() * air,
                 drag.m01() * air, drag.m11() * air, drag.m21() * air,
                 drag.m02() * air, drag.m12() * air, drag.m22() * air}, aeroLift.mul(air));
-        double airDrag = airborne && playerScale > 0.0D ? AIR_DRAG / playerScale : 0.0D;
+        double airDrag = aeroActive && playerScale > 0.0D ? AIR_DRAG / playerScale : 0.0D;
         HardPointPushPayload payload = new HardPointPushPayload(push.mul(factor), sent, aero, airDrag, spin);
         if (!payload.finite()) return;
         PacketDistributor.sendToPlayer(player, payload);
         Vector3d moved = last == null ? new Vector3d() : new Vector3d(player.getX() - last.x, player.getY() - last.y, player.getZ() - last.z);
         if (!moved.isFinite()) return;
-        Vector3d change = payload.apply(moved, player.isFallFlying()).sub(moved);
+        Vector3d change = payload.applyForces(moved, aeroActive, null).sub(moved);
         double speed = moved.length() + change.length();
         double[] allowed = ALLOWANCE.get(player);
         long now = player.level().getGameTime();

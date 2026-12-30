@@ -1,5 +1,6 @@
 package com.misterblusky9.suityourself.compat.pocket;
 
+import com.misterblusky9.suityourself.client.MannequinAim;
 import com.misterblusky9.pocket.compat.HatsClient;
 import com.misterblusky9.suityourself.api.client.SuitClientExtension;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
@@ -17,6 +18,7 @@ public final class PocketHatsClient implements SuitClientExtension {
     public static void register() {
         SuitClientExtension.register(new PocketHatsClient());
         HatsClient.sameHat(BuildMirrors::sameBuild);
+        HatsClient.aimThrough(MannequinAim::through);
     }
 
     static boolean isHat(SubLevel subLevel) {

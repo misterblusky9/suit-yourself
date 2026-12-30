@@ -1,0 +1,11 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="PolyForm-Shield-1.0.0"
+
+[[mods]]
+modId="suityourself_shots"
+version="0"
+displayName="Suit Yourself scripted client"
+
+[[mixins]]
+config="suityourself_shots.mixins.json"

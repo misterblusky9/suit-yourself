@@ -1,3 +1,6 @@
-# Suit Yourself 0.2.0 WIP
+# Suit Yourself 0.3.0 WIP
 
-Hardpoints and Mannequin
+- Build your own tools, guns and shields with handles and the Blueprinting Table.
+- New suit controls: Keybind Link, Self-Sensor and Pose Driver.
+- Hard Points can power shafts, and armor with builds on it lets you glide.
+- Now requires Create, Create Aeronautics and Pehkui.

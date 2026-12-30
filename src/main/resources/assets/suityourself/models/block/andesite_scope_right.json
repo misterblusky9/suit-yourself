@@ -1,0 +1,9 @@
+{
+  "parent": "suityourself:block/andesite_scope",
+  "transform": {
+    "rotation": {
+      "z": 90
+    },
+    "origin": "center"
+  }
+}

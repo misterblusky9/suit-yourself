@@ -1,6 +1,6 @@
 package com.misterblusky9.suityourself.compat.vista;
 
-import com.misterblusky9.suityourself.block.ModBlocks;
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.misterblusky9.suityourself.client.BuildMirrors;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
@@ -36,8 +36,7 @@ public final class VistaHatFeed {
         if (part == null) return false;
 
         boolean hat = BuildMirrors.isKnownHatPart(part)
-                || part.getLevel().getBlockState(part.getPlot().getCenterBlock())
-                        .is(ModBlocks.HAT_DUMMY.get());
+                || HatDummyBlock.isDummy(part.getLevel().getBlockState(part.getPlot().getCenterBlock()));
         return hat && !BuildMirrors.isWornHatPart(part) && !BuildMirrors.isStandingHatPart(part);
     }
 }

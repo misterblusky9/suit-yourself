@@ -25,8 +25,8 @@ public final class SuitFirstPersonArm {
             if (bone.part() != part) continue;
             pose.pushPose();
             arm.translateAndRotate(pose);
-            HardPointModel.drawOnBone(pose, bone, buffers, light, OverlayTexture.NO_OVERLAY);
-            ClientSubLevel mirror = Pieces.token(chest, bone) == null ? null : BuildMirrors.get(chest, bone);
+            HardPointModel.drawOnBone(pose, bone, chest, buffers, light, OverlayTexture.NO_OVERLAY);
+            ClientSubLevel mirror = Pieces.token(chest, bone) == null ? null : BuildMirrors.shown(chest, bone);
             if (mirror != null) SuitLayer.drawOnBone(pose, bone, chest, mirror, buffers, light, partialTick);
             pose.popPose();
         }

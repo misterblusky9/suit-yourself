@@ -1,0 +1,19 @@
+{
+  "sources": [
+    {
+      "type": "single",
+      "resource": "minecraft:entity/shield_base_nopattern"
+    },
+    {
+      "type": "paletted_permutations",
+      "textures": [
+        "simulated:entity/diagram_small",
+        "simulated:item/contraption_diagram"
+      ],
+      "palette_key": "suityourself:palette/diagram",
+      "permutations": {
+        "silver": "suityourself:palette/diagram_silver"
+      }
+    }
+  ]
+}

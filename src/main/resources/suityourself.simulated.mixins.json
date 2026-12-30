@@ -2,13 +2,20 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.misterblusky9.suityourself.compat.simulated.mixin",
-  "plugin": "com.misterblusky9.suityourself.compat.simulated.SimulatedMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "PhysicsAssemblerHostedHatMixin"
+    "PhysicsAssemblerHostedHatMixin",
+    "DiagramHardPointRigMixin",
+    "DiagramForcesMixin"
   ],
   "client": [
-    "HoneyGlueWearOutlinesMixin"
+    "HoneyGlueWearOutlinesMixin",
+    "DiagramHardPointChainMixin",
+    "DiagramHardPointViewMixin",
+    "DiagramHardPointPickMixin",
+    "DiagramHardPointBodyMixin",
+    "DiagramHandheldSettingsMixin",
+    "DiagramScreenAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

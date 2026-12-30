@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "suityourself:block/suit_controller/controller"
+    }
+  }
+}

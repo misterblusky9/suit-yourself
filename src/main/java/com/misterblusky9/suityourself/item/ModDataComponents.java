@@ -2,10 +2,13 @@ package com.misterblusky9.suityourself.item;
 
 import com.misterblusky9.suityourself.SuitYourself;
 import com.misterblusky9.suityourself.block.HatStandBlockEntity;
+import com.misterblusky9.suityourself.build.Sight;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -42,6 +45,26 @@ public final class ModDataComponents {
             COMPONENTS.registerComponentType("custom_sprite", builder -> builder
                     .persistent(Codec.BOOL)
                     .networkSynchronized(ByteBufCodecs.BOOL));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ResourceLocation>> WOOD =
+            COMPONENTS.registerComponentType("wood", builder -> builder
+                    .persistent(ResourceLocation.CODEC)
+                    .networkSynchronized(ResourceLocation.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ResourceLocation>> WOOL =
+            COMPONENTS.registerComponentType("wool", builder -> builder
+                    .persistent(ResourceLocation.CODEC)
+                    .networkSynchronized(ResourceLocation.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<CustomData>> TRIGGER_LINK =
+            COMPONENTS.registerComponentType("trigger_link", builder -> builder
+                    .persistent(CustomData.CODEC)
+                    .networkSynchronized(CustomData.STREAM_CODEC));
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Sight>> SIGHT =
+            COMPONENTS.registerComponentType("sight", builder -> builder
+                    .persistent(Sight.CODEC)
+                    .networkSynchronized(Sight.STREAM_CODEC));
 
     private ModDataComponents() {}
 }

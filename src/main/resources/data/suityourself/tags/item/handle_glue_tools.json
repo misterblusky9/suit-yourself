@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "create:super_glue",
+      "required": false
+    },
+    {
+      "id": "simulated:honey_glue",
+      "required": false
+    },
+    {
+      "id": "pocket:glue_gun",
+      "required": false
+    }
+  ]
+}

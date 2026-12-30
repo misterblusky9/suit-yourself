@@ -31,6 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -51,6 +52,7 @@ public class BuildHostBlockEntity extends BlockEntity {
     static final String TOKEN = "suityourself_hat_token";
     static final String EPOCH = "suityourself_hat_epoch";
     static final String CREATOR = "suityourself_hat_creator";
+    static final String NAME = "suityourself_hat_name";
     private static final int SAVE_TICKS = 600;
 
     public final class Site {
@@ -80,19 +82,23 @@ public class BuildHostBlockEntity extends BlockEntity {
 
         public boolean builds() {
             ItemStack stack = stack();
-            return Pieces.mounted(stack, bone())
+            return Pieces.mounted(stack, bone()) && BuildHostBlockEntity.this.host().accepts(spec, stack)
                     && (BuildHostBlockEntity.this.host().startsBuilds(spec) || Pieces.token(stack, bone()) != null);
         }
 
         public BuildHostBlockEntity host() { return BuildHostBlockEntity.this; }
 
+        public double scale() { return siteScale(this); }
+
         public Vec3 centre() { return siteCentre(this); }
 
-        public Quaterniond orientation() { return siteOrientation(this); }
+        public Quaterniond orientation() { return siteOrientation(this).mul(Pieces.turn(stack(), bone())); }
 
         public Vec3 centre(float partialTick) { return siteCentre(this, partialTick); }
 
-        public Quaterniond orientation(float partialTick) { return siteOrientation(this, partialTick); }
+        public Quaterniond orientation(float partialTick) {
+            return siteOrientation(this, partialTick).mul(Pieces.turn(stack(), bone()));
+        }
 
         private int[] scaffoldOrigin(ServerSubLevel child) {
             BlockPos origin = BuildSites.dummyOrigin(child, bone(), offset);
@@ -103,6 +109,7 @@ public class BuildHostBlockEntity extends BlockEntity {
     private final List<Site> sites = new ArrayList<>();
     private @Nullable String placer;
     private boolean started;
+    private boolean replacing;
     private final ItemStackHandler items;
 
     public BuildHostBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
@@ -174,15 +181,18 @@ public class BuildHostBlockEntity extends BlockEntity {
         if (epoch == 0) data.remove(EPOCH);
         else data.putInt(EPOCH, epoch);
         data.remove(CREATOR);
+        data.remove(NAME);
         BuildSites.writeOffset(data, new int[3]);
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
     }
 
-    static void writeLabel(CompoundTag data, @Nullable UUID token, int epoch, @Nullable String creator, int[] offset) {
+    public static void writeLabel(CompoundTag data, @Nullable UUID token, int epoch, @Nullable String creator, int[] offset) {
         if (token == null) {
             data.remove(TOKEN);
             data.remove(EPOCH);
             data.remove(CREATOR);
+            data.remove(NAME);
+            data.remove(Pieces.UPRIGHT_ITEM);
             BuildSites.writeOffset(data, new int[3]);
             return;
         }
@@ -203,12 +213,22 @@ public class BuildHostBlockEntity extends BlockEntity {
         SuitYourselfApi.each(extension -> extension.stripped(stack));
     }
 
+    public static void strip(ItemStack stack, Bone bone) {
+        if (Pieces.token(stack, bone) == null) return;
+        CompoundTag data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        Pieces.write(data, bone, null, 0, null, new int[3]);
+        if (data.isEmpty()) stack.remove(DataComponents.CUSTOM_DATA);
+        else stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
+        if (bone.primary() || !Pieces.any(stack)) SuitYourselfApi.each(extension -> extension.stripped(stack));
+    }
+
     public static boolean strip(CompoundTag data) {
         boolean bones = Pieces.clearBones(data);
         if (!data.hasUUID(TOKEN)) return bones;
         data.remove(TOKEN);
         data.remove(EPOCH);
         data.remove(CREATOR);
+        data.remove(NAME);
         BuildSites.writeOffset(data, new int[3]);
         return true;
     }
@@ -294,6 +314,10 @@ public class BuildHostBlockEntity extends BlockEntity {
         return site.index == 0 && sites.size() == 1 ? orientation() : host().siteOrientation(getBlockState(), site.spec);
     }
 
+    public double siteScale(Site site) {
+        return BuildSites.gridScale(site.stack(), site.bone());
+    }
+
     public Vec3 siteCentre(Site site, float partialTick) {
         return siteCentre(site);
     }
@@ -330,7 +354,14 @@ public class BuildHostBlockEntity extends BlockEntity {
     }
 
     private void scaffold(ServerLevel level, ServerSubLevel child, Site site, boolean create) {
+        scaffold(level, child, site, create, false);
+    }
+
+    private void scaffold(ServerLevel level, ServerSubLevel child, Site site, boolean create, boolean glued) {
         int[] size = site.bone().dummy();
+        BlockState mount = site.bone().hardPoint() ? HatDummyBlock.hardPoint(
+                Pieces.upright(site.stack(), site.bone())) : host().scaffold();
+        int flags = glued || site.bone() == Bone.PIE_TIN ? HatDummyBlock.QUIET : Block.UPDATE_CLIENTS;
         HatDummyBlock.beginEdit();
         try {
             BlockPos origin = BuildSites.dummyOrigin(child, site.bone(), site.offset);
@@ -340,10 +371,11 @@ public class BuildHostBlockEntity extends BlockEntity {
                         BlockPos pos = origin.offset(x, y, z);
                         BlockState previous = level.getBlockState(pos);
                         if (create) {
-                            if (previous.isAir()) level.setBlock(pos,
-                                    site.bone().spot() ? HatDummyBlock.hardPoint() : host().scaffold(), 2);
-                        } else if (previous.is(ModBlocks.HAT_DUMMY.get())) {
-                            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+                            if (previous.isAir() || HatDummyBlock.isMount(previous) && previous != mount)
+                                level.setBlock(pos, mount, flags);
+                        } else if (HatDummyBlock.isMount(previous)
+                                && (glued || !SuitYourselfApi.any(extension -> extension.holds(level, pos)))) {
+                            level.setBlock(pos, Blocks.AIR.defaultBlockState(), flags);
                         }
                     }
                 }
@@ -352,6 +384,27 @@ public class BuildHostBlockEntity extends BlockEntity {
         } finally {
             HatDummyBlock.endEdit();
         }
+    }
+
+    private static @Nullable BlockState unshaft(ServerLevel level, ServerSubLevel child, Site site) {
+        BlockPos pos = BuildSites.dummyOrigin(child, site.bone(), site.offset);
+        BlockState state = level.getBlockState(pos);
+        if (!site.bone().hardPoint() || !ShaftedHardPointBlock.isShafted(state)) return null;
+        ShaftedHardPointBlock.swap(level, pos, HatDummyBlock.hardPoint(Pieces.upright(site.stack(), site.bone())),
+                HatDummyBlock.QUIET);
+        return state;
+    }
+
+    private static boolean dropAttached(ServerLevel level, ServerSubLevel child, Site site) {
+        BlockPos pos = BuildSites.dummyOrigin(child, site.bone(), site.offset);
+        level.updateNeighborsAt(pos, Blocks.AIR);
+        Blocks.AIR.defaultBlockState().updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
+        return BuildSites.hasBlocks(child);
+    }
+
+    private static void reshaft(ServerLevel level, ServerSubLevel child, Site site, @Nullable BlockState shafted) {
+        if (shafted != null)
+            ShaftedHardPointBlock.swap(level, BuildSites.dummyOrigin(child, site.bone(), site.offset), shafted);
     }
 
     public ItemInteractionResult assemble(Player player, InteractionHand hand) {
@@ -384,7 +437,7 @@ public class BuildHostBlockEntity extends BlockEntity {
             ItemStack stack = site.stack();
             UUID held = Pieces.token(stack, site.bone());
             boolean mounted = site.builds();
-            if (site.hat != null && (!mounted || held != null && !site.hat.equals(held))) unmount(server, site);
+            if (site.hat != null && (!mounted || (held == null ? replacing : !site.hat.equals(held)))) unmount(server, site);
             if (site.hat == null && mounted) claim(server, site);
         }
         settleActive(server, wasClaimed);
@@ -407,7 +460,7 @@ public class BuildHostBlockEntity extends BlockEntity {
                 || BuildSites.holds(token, server, worldPosition))) return;
         if (token != null && BuildSites.live(token) == null && !BuildSites.current(server, token, stack, bone)
                 && CarriedBuilds.holds(token)) {
-            strip(stack);
+            strip(stack, bone);
             token = null;
         }
         boolean reopened = token != null && BuildSites.live(token) == null;
@@ -453,8 +506,10 @@ public class BuildHostBlockEntity extends BlockEntity {
         if (stack.isEmpty() || site.hat == null) return false;
         CompoundTag data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         boolean unsealed = false;
+        boolean upright = Pieces.upright(stack, site.bone());
         if (BuildSites.hasBuild(child)) {
             Pieces.write(data, site.bone(), site.hat, site.epoch, site.creator, site.offset);
+            Pieces.writeName(data, site.bone(), child.getName());
         } else {
             Pieces.write(data, site.bone(), null, 0, null, new int[3]);
             if (site.bone().primary()) {
@@ -468,6 +523,8 @@ public class BuildHostBlockEntity extends BlockEntity {
                 : labelled.equals(stack.get(DataComponents.CUSTOM_DATA))) return unsealed;
         if (labelled == null) stack.remove(DataComponents.CUSTOM_DATA);
         else stack.set(DataComponents.CUSTOM_DATA, labelled);
+        if (upright != Pieces.upright(stack, site.bone()) && level instanceof ServerLevel server)
+            scaffold(server, child, site, true);
         return true;
     }
 
@@ -496,7 +553,7 @@ public class BuildHostBlockEntity extends BlockEntity {
                 return null;
             }
             if (!BuildSites.current(server, site.hat, site.stack(), site.bone()) && CarriedBuilds.holds(site.hat)) {
-                strip(site.stack());
+                strip(site.stack(), site.bone());
                 site.hat = null;
                 sync();
                 return null;
@@ -530,17 +587,23 @@ public class BuildHostBlockEntity extends BlockEntity {
         if (!(level instanceof ServerLevel server) || !player.mayBuild()) return null;
         ServerSubLevelContainer container = SubLevelContainer.getContainer(server);
         ServerSubLevel child = live(server, site);
-        if (container == null || child == null) return null;
-        scaffold(server, child, site, false);
-        if (!BuildSites.hasBuild(child) || !ready.test(child)) {
-            scaffold(server, child, site, true);
+        if (container == null || child == null || !BuildSites.hasMoreThanMount(child)) return null;
+        BlockState shafted = unshaft(server, child, site);
+        scaffold(server, child, site, false, true);
+        if (!BuildSites.hasBlocks(child) || !ready.test(child)
+                || shafted != null && !dropAttached(server, child, site)) {
+            scaffold(server, child, site, true, true);
+            reshaft(server, child, site, shafted);
             return null;
         }
         BuildSites.rememberAnchor(child, BuildSites.dummyOrigin(child, site.bone(), site.offset).offset(-1, -1, -1));
         ServerSubLevel released = BuildSites.releaseToPhysics(site.hat, child, BuildSites.RELEASE_SCALE);
         if (released == null) {
             ServerSubLevel restored = BuildSites.live(site.hat);
-            if (restored != null) scaffold(server, restored, site, true);
+            if (restored != null) {
+                scaffold(server, restored, site, true, true);
+                reshaft(server, restored, site, shafted);
+            }
             return null;
         }
         BuildSites.copyAnchor(child, released);
@@ -551,11 +614,60 @@ public class BuildHostBlockEntity extends BlockEntity {
         ServerSubLevel fresh = BuildSites.create(server);
         if (fresh != null) {
             mount(server, fresh, site);
+            reshaft(server, fresh, site, shafted);
             label(fresh, site);
         }
         sync();
         server.playSound(null, worldPosition, SuitSound.STOP.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
         return released;
+    }
+
+    public void place(Player player, int slot, ItemStack stack) {
+        labelSlot(slot);
+        placer = player.getGameProfile().getName();
+        started = false;
+        replacing = stack != items.getStackInSlot(slot);
+        items.setStackInSlot(slot, stack);
+        replacing = false;
+        placer = null;
+        if (started && player instanceof ServerPlayer serverPlayer) HatAdvancements.started(serverPlayer);
+        started = false;
+    }
+
+    public ItemInteractionResult exchange(Player player, InteractionHand hand, int slot) {
+        if (!(level instanceof ServerLevel server)) return ItemInteractionResult.SUCCESS;
+        ItemStack held = player.getItemInHand(hand);
+        ItemStack previous = items.getStackInSlot(slot);
+        boolean single = held.getCount() == 1;
+        if (single) player.setItemInHand(hand, ItemStack.EMPTY);
+        place(player, slot, single ? held : held.split(1));
+        if (previous.isEmpty()) return ItemInteractionResult.SUCCESS;
+        collected(player, previous);
+        if (single) player.setItemInHand(hand, previous);
+        else if (!player.getInventory().add(previous)) player.drop(previous, false);
+        server.playSound(null, worldPosition, SuitSound.START.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
+        return ItemInteractionResult.SUCCESS;
+    }
+
+    public InteractionResult pickUp(Player player, int slot) {
+        if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
+        labelSlot(slot);
+        ItemStack result = items.extractItem(slot, 1, false);
+        collected(player, result);
+        if (!player.getInventory().add(result)) player.drop(result, false);
+        return InteractionResult.SUCCESS;
+    }
+
+    public void labelSlot(int slot) {
+        if (!(level instanceof ServerLevel)) return;
+        for (Site site : sites) {
+            ServerSubLevel child = site.slot() != slot || site.hat == null ? null : BuildSites.live(site.hat);
+            if (child != null) label(child, site);
+        }
+    }
+
+    public void collected(Player player, ItemStack stack) {
+        if (level instanceof ServerLevel server && player instanceof ServerPlayer holder) commit(server, stack, holder);
     }
 
     public InteractionResult take(Player player) {
@@ -576,6 +688,7 @@ public class BuildHostBlockEntity extends BlockEntity {
 
     public boolean mountHardPoint(Player player, InteractionHand hand, Site site) {
         if (!(level instanceof ServerLevel server) || !player.mayBuild()) return false;
+        labelSlot(site.slot());
         ItemStack held = player.getItemInHand(hand);
         ItemStack stack = site.stack();
         if (!(held.getItem() instanceof HardPointItem) || stack.isEmpty() || Pieces.mounted(stack, site.bone()))
@@ -589,6 +702,7 @@ public class BuildHostBlockEntity extends BlockEntity {
         placer = null;
         if (started && player instanceof ServerPlayer serverPlayer) HatAdvancements.started(serverPlayer);
         started = false;
+        commit(server, items.getStackInSlot(site.slot()), player instanceof ServerPlayer serverPlayer ? serverPlayer : null);
         server.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 1.0F, 1.0F);
         return true;
     }
@@ -653,8 +767,7 @@ public class BuildHostBlockEntity extends BlockEntity {
         host.tick();
         host.animate();
         for (Site site : host.sites) {
-            if (site.hat != null && !site.stack().isEmpty()
-                    && BuildMirrors.current(site.hat, site.stack(), site.bone()))
+            if (site.hat != null && !site.stack().isEmpty() && BuildMirrors.current(site.hat, site.epoch))
                 BuildMirrors.stand(site.hat, level, pos, site.index, site.offset);
         }
     }

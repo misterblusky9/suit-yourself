@@ -33,7 +33,24 @@ public final class HatLocks {
     }
 
     public static boolean buildLocked(Level level, BlockPos pos, Player player) {
-        return locks(standOf(level, pos), player);
+        BuildHostBlockEntity.Site site = siteOf(level, pos);
+        ItemStack carrier = site == null ? ItemStack.EMPTY : site.stack();
+        return !carrier.isEmpty() && SuitYourselfApi.any(extension -> extension.locks(carrier, player));
+    }
+
+    private static @Nullable BuildHostBlockEntity.Site siteOf(Level level, BlockPos pos) {
+        SubLevel part = Sable.HELPER.getContaining(level, pos);
+        if (part == null) return null;
+        if (level.isClientSide) {
+            BlockPos host = BuildMirrors.standHost(part);
+            return host != null && level.getBlockEntity(host) instanceof BuildHostBlockEntity stand
+                    ? stand.site(BuildMirrors.standSite(part)) : null;
+        }
+        if (!(part instanceof ServerSubLevel server)) return null;
+        ServerSubLevel root = Hosted.rootOf(server);
+        if (root == null) root = server;
+        ServerSubLevel parent = Detached.parent(root);
+        return BuildSites.siteOf(parent == null ? root : parent);
     }
 
     public static @Nullable HatStandBlockEntity standAt(Level level, BlockPos pos) {

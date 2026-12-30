@@ -18,6 +18,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.fluids.FluidStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
@@ -41,10 +42,24 @@ public final class CreateHats implements SuitExtension {
                     (payload, context) -> context.enqueueWork(() -> {
                         if (context.player() instanceof ServerPlayer player) payload.handle(player);
                     }));
+            registrar.playToServer(WearerContraptionUsePayload.TYPE, WearerContraptionUsePayload.STREAM_CODEC,
+                    (payload, context) -> context.enqueueWork(() -> {
+                        if (context.player() instanceof ServerPlayer player) payload.handle(player);
+                    }));
             registrar.playToClient(HatNativeContraptionsPayload.TYPE, HatNativeContraptionsPayload.STREAM_CODEC,
                     (payload, context) -> context.enqueueWork(() ->
                             HatNativeContraptionRender.accept(payload.token(), payload.states())));
         });
+    }
+
+    @Override
+    public void restore(@Nullable ServerSubLevel hat, CompoundTag saved) {
+        if (hat != null) HatContraptions.opened(hat);
+    }
+
+    @Override
+    public void converted(ServerSubLevel build) {
+        HatContraptions.forgetRecord(build);
     }
 
     @Override

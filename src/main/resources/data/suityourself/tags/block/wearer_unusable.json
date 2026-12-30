@@ -1,0 +1,14 @@
+{
+  "values": [
+    "#minecraft:beds",
+    "minecraft:respawn_anchor",
+    "minecraft:chest",
+    "minecraft:trapped_chest",
+    "minecraft:ender_chest",
+    "minecraft:barrel",
+    "#minecraft:shulker_boxes",
+    "minecraft:furnace",
+    "minecraft:blast_furnace",
+    "minecraft:smoker"
+  ]
+}

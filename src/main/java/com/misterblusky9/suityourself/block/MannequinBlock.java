@@ -49,6 +49,7 @@ public class MannequinBlock extends BuildHostBlock {
     private static final VoxelShape UPPER = Block.box(7, 0, 7, 9, 8, 9);
     private static final PieceKind[] SLOTS = {PieceKind.HEAD, PieceKind.CHEST, PieceKind.LEGS, PieceKind.FEET};
     private static final List<SiteSpec> SITES = sites();
+    private static final ThreadLocal<BlockPos> PASSED = new ThreadLocal<>();
 
     public MannequinBlock(Properties properties) {
         super(properties);
@@ -149,6 +150,11 @@ public class MannequinBlock extends BuildHostBlock {
     }
 
     @Override
+    public @Nullable Bone.Part partAt(BuildHostBlockEntity host, BlockState state, Vec3 point) {
+        return host instanceof MannequinBlockEntity mannequin ? mannequin.bodyPartAt(point) : null;
+    }
+
+    @Override
     protected int takenSlot(BlockState state, BlockPos pos, BlockHitResult hit) {
         double height = hit.getLocation().y - hostPos(state, pos).getY();
         if (height >= 1.5) return 0;
@@ -157,8 +163,18 @@ public class MannequinBlock extends BuildHostBlock {
         return 3;
     }
 
+    public static void passing(BlockPos host, Runnable look) {
+        PASSED.set(host);
+        try {
+            look.run();
+        } finally {
+            PASSED.remove();
+        }
+    }
+
     public @Nullable BlockHitResult clip(BlockGetter level, Vec3 from, Vec3 to, BlockPos pos, BlockState state,
                                          VoxelShape shape) {
+        if (hostPos(state, pos).equals(PASSED.get())) return null;
         BlockHitResult pole = shape.clip(from, to, pos);
         if (shape.isEmpty() || !(level.getBlockEntity(hostPos(state, pos)) instanceof MannequinBlockEntity mannequin))
             return pole;

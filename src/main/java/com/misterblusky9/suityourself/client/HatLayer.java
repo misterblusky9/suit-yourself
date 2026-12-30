@@ -26,7 +26,7 @@ public final class HatLayer<T extends LivingEntity, M extends EntityModel<T> & H
     @Override
     public void render(PoseStack pose, MultiBufferSource buffers, int light, T entity, float limbSwing,
                        float limbSwingAmount, float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
-        if (RagdollHats.drawingOtherPart()) return;
+        if (RagdollHats.drawingOtherPart() || HatRendering.buildsHidden) return;
         ClientSubLevel mirror = HatRendering.worn(entity);
         if (mirror == null) return;
         pose.pushPose();
@@ -45,7 +45,7 @@ public final class HatLayer<T extends LivingEntity, M extends EntityModel<T> & H
         Vector3d head = BuildSites.head(mirror, BuildSites.offsetVector(headwear), headwear);
         HatStandBlockEntity.NameEgg egg = HatStandBlockEntity.NameEgg.of(headwear);
         if (egg == HatStandBlockEntity.NameEgg.SPIN)
-            HatEggs.spin(pose, HatStandBlockEntity.spinMode(headwear), mirror, head, partialTick);
+            HatEggs.spin(pose, HatStandBlockEntity.spinMode(headwear), IconBox.of(BuildHostBlockEntity.token(headwear), mirror), head, partialTick);
         if (buffers instanceof MultiBufferSource.BufferSource source) source.endBatch();
         HatRendering.drawHat(BuildHostBlockEntity.token(headwear), mirror, head, egg, headwear.hasFoil(), pose, buffers, light,
                 OverlayTexture.NO_OVERLAY, partialTick);

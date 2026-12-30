@@ -1,6 +1,6 @@
 package com.misterblusky9.suityourself.compat.create.mixin;
 
-import com.misterblusky9.suityourself.block.ModBlocks;
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.simibubi.create.foundation.utility.BlockHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -17,6 +17,6 @@ public abstract class SchematicPlaceDummyMixin {
     @Inject(method = "placeSchematicBlock", at = @At("HEAD"), cancellable = true, remap = false)
     private static void suityourself$keepDummy(Level world, BlockState state, BlockPos target, ItemStack stack,
                                          CompoundTag data, CallbackInfo ci) {
-        if (world.getBlockState(target).is(ModBlocks.HAT_DUMMY.get())) ci.cancel();
+        if (HatDummyBlock.isDummy(world.getBlockState(target))) ci.cancel();
     }
 }

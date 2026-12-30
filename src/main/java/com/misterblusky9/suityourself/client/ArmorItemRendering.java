@@ -8,7 +8,6 @@ import com.misterblusky9.suityourself.build.Pieces;
 import com.misterblusky9.suityourself.item.ModDataComponents;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -107,7 +106,7 @@ public final class ArmorItemRendering {
     private static void draw(ItemStack stack, PoseStack pose, MultiBufferSource buffers, int light) {
         float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         ArmorDrawing.draw(List.of(stack), figure, pose, buffers, light, partialTick);
-        ClientSubLevel hat = BuildHostBlockEntity.token(stack) == null ? null : BuildMirrors.get(stack, Bone.HEAD);
+        ClientSubLevel hat = BuildHostBlockEntity.token(stack) == null ? null : BuildMirrors.shown(stack, Bone.HEAD);
         if (hat != null) {
             pose.pushPose();
             figure.head.translateAndRotate(pose);
@@ -117,8 +116,8 @@ public final class ArmorItemRendering {
         for (Bone bone : Pieces.mounts(stack)) {
             pose.pushPose();
             ArmorDrawing.part(figure, bone.part()).translateAndRotate(pose);
-            HardPointModel.drawOnBone(pose, bone, buffers, light, OverlayTexture.NO_OVERLAY);
-            ClientSubLevel mirror = Pieces.token(stack, bone) == null ? null : BuildMirrors.get(stack, bone);
+            HardPointModel.drawOnBone(pose, bone, stack, buffers, light, OverlayTexture.NO_OVERLAY);
+            ClientSubLevel mirror = Pieces.token(stack, bone) == null ? null : BuildMirrors.shown(stack, bone);
             if (mirror != null) SuitLayer.drawOnBone(pose, bone, stack, mirror, buffers, light, partialTick);
             pose.popPose();
         }
@@ -142,18 +141,18 @@ public final class ArmorItemRendering {
                 include(box, matrix.transformPosition((corner & 1) == 0 ? -HARD_POINT_HALF : HARD_POINT_HALF,
                         (corner & 2) == 0 ? -HARD_POINT_HALF : HARD_POINT_HALF,
                         (corner & 4) == 0 ? -HARD_POINT_HALF : HARD_POINT_HALF, new Vector3f()));
-            ClientSubLevel mirror = Pieces.token(stack, bone) == null ? null : BuildMirrors.get(stack, bone);
-            BoundingBox3ic plot = mirror == null ? null : mirror.getPlot().getBoundingBox();
+            ClientSubLevel mirror = Pieces.token(stack, bone) == null ? null : BuildMirrors.shown(stack, bone);
+            double[] plot = mirror == null ? null : IconBox.of(Pieces.token(stack, bone), mirror);
             if (plot == null) continue;
             int[] offset = Pieces.offset(stack, bone);
             Vector3d point = BuildSites.rotationPoint(mirror, bone, new Vector3d(offset[0], offset[1], offset[2]), stack);
             float scale = (float) (BuildSites.gridScale(stack, bone) * 16.0);
-            matrix.scale(scale);
+            matrix.scale(scale).rotate(new Quaternionf(Pieces.turn(stack, bone)));
             for (int corner = 0; corner < 8; corner++)
                 include(box, matrix.transformPosition(
-                        (float) (((corner & 1) == 0 ? plot.minX() : plot.maxX() + 1) - point.x),
-                        (float) (((corner & 2) == 0 ? plot.minY() : plot.maxY() + 1) - point.y),
-                        (float) (((corner & 4) == 0 ? plot.minZ() : plot.maxZ() + 1) - point.z), new Vector3f()));
+                        (float) (((corner & 1) == 0 ? plot[0] : plot[3]) - point.x),
+                        (float) (((corner & 2) == 0 ? plot[1] : plot[4]) - point.y),
+                        (float) (((corner & 4) == 0 ? plot[2] : plot[5]) - point.z), new Vector3f()));
         }
         return box;
     }

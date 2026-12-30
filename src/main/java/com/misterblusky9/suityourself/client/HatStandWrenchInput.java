@@ -1,5 +1,6 @@
 package com.misterblusky9.suityourself.client;
 
+import com.misterblusky9.suityourself.build.HatDummyBlock;
 import com.misterblusky9.suityourself.api.SuitSound;
 import com.misterblusky9.suityourself.api.SuitYourselfApi;
 import com.misterblusky9.suityourself.block.HatStandBlock;
@@ -7,7 +8,6 @@ import com.misterblusky9.suityourself.block.HatStandBlockEntity;
 import com.misterblusky9.suityourself.block.MannequinBlock;
 import com.misterblusky9.suityourself.block.MannequinBlockEntity;
 import com.misterblusky9.suityourself.block.PoseTool;
-import com.misterblusky9.suityourself.block.ModBlocks;
 import com.misterblusky9.suityourself.network.HatStandWrenchPayload;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.SubLevel;
@@ -92,9 +92,10 @@ public final class HatStandWrenchInput {
             return !stand.isActive() && block.holdsHead(state) && stand.onHead(hit.getLocation())
                     ? HatStandWrenchPayload.START : -1;
         }
-        if (player.isShiftKeyDown() || SuitYourselfApi.any(extension -> extension.wrenchable(state))) return -1;
+        if (player.isShiftKeyDown() || !HatDummyBlock.isDummy(state)
+                && SuitYourselfApi.any(extension -> extension.wrenchable(state))) return -1;
         SubLevel subLevel = Sable.HELPER.getContaining(level, pos);
-        if (subLevel == null || !level.getBlockState(subLevel.getPlot().getCenterBlock()).is(ModBlocks.HAT_DUMMY.get()))
+        if (subLevel == null || !HatDummyBlock.isDummy(level.getBlockState(subLevel.getPlot().getCenterBlock())))
             return -1;
         BlockPos host = BuildMirrors.host(subLevel);
         if (host != null && level.getBlockEntity(host) instanceof MannequinBlockEntity mannequin) {

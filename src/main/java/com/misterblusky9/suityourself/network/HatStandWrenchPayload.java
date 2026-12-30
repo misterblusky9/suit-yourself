@@ -90,7 +90,7 @@ public record HatStandWrenchPayload(BlockPos pos, int action, int part) implemen
         }
     }
 
-    static boolean withinReach(ServerPlayer player, ServerLevel level, BlockPos pos) {
+    public static boolean withinReach(ServerPlayer player, ServerLevel level, BlockPos pos) {
         Vector3d at = new Vector3d(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
         SubLevel containing = Sable.HELPER.getContaining(level, pos);
         Pose3d shown = Hosted.presented(containing);

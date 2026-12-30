@@ -1,0 +1,22 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "pocket"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "create:wrench"
+    },
+    {
+      "item": "pocket:magnifying_glass"
+    }
+  ],
+  "result": {
+    "id": "suityourself:wrench",
+    "count": 1
+  }
+}

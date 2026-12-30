@@ -20,8 +20,8 @@ public record HardPointPushPayload(Vector3d push, List<Thrust> thrusts, Aero aer
             StreamCodec.of(HardPointPushPayload::write, HardPointPushPayload::read);
 
     public static final double MAX_CHANGE = 1.0D;
-    public static final double GLIDING_AIRFLOW = 2.0D;
-    public static final double GLIDING_KNEE = 0.9D;
+    public static final double AIRFLOW_SCALE = 2.0D;
+    public static final double AIRFLOW_KNEE = 0.9D;
 
     public boolean finite() {
         if (!push.isFinite() || !aero.finite() || !Double.isFinite(airDrag) || airDrag < 0.0D || !spin.finite()) return false;
@@ -37,16 +37,22 @@ public record HardPointPushPayload(Vector3d push, List<Thrust> thrusts, Aero aer
     }
 
     public Vector3d apply(Vector3dc velocity, boolean gliding, double[] fractions) {
+        return applyForces(velocity, true, fractions);
+    }
+
+    public Vector3d apply(Vector3dc velocity, boolean gliding, boolean aeroActive, double[] fractions) {
+        return applyForces(velocity, aeroActive, fractions);
+    }
+
+    public Vector3d applyForces(Vector3dc velocity, boolean aeroActive, double[] fractions) {
         Vector3d result = new Vector3d(velocity).add(push);
-        double airflowScale = gliding ? GLIDING_AIRFLOW : 1.0D;
-        double knee = gliding ? GLIDING_KNEE : 0.0D;
         for (int i = 0; i < thrusts.size(); i++) {
             Thrust thrust = thrusts.get(i);
-            double fraction = thrust.fraction(result, airflowScale, knee);
+            double fraction = thrust.fraction(result, AIRFLOW_SCALE, AIRFLOW_KNEE);
             if (fractions != null) fractions[i] = fraction;
             result.fma(fraction, thrust.push());
         }
-        if (gliding) aero.solve(result);
+        if (aeroActive) aero.solve(result);
         Vector3d change = result.sub(velocity);
         if (!change.isFinite()) return new Vector3d(velocity);
         double size = change.length();

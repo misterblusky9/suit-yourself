@@ -1,0 +1,83 @@
+{
+  "textures": {
+    "trigger": "minecraft:block/redstone_block",
+    "particle": "#trigger"
+  },
+  "elements": [
+    {
+      "name": "trigger_down",
+      "from": [
+        7.15,
+        2.75,
+        7.15
+      ],
+      "to": [
+        8.85,
+        3.5,
+        8.85
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            11,
+            0,
+            10,
+            1
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "east": {
+          "uv": [
+            10,
+            3,
+            9,
+            4
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "south": {
+          "uv": [
+            12,
+            1,
+            11,
+            2
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "west": {
+          "uv": [
+            14,
+            2,
+            13,
+            3
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "up": {
+          "uv": [
+            10,
+            4,
+            9,
+            5
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        },
+        "down": {
+          "uv": [
+            10,
+            4,
+            9,
+            5
+          ],
+          "rotation": 90,
+          "texture": "#trigger"
+        }
+      }
+    }
+  ]
+}

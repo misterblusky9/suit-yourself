@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 abstract class HarnessAirControlMixin {
     @ModifyVariable(method = "handleRelativeFrictionAndCalculateMovement", at = @At("HEAD"), argsOnly = true)
     private Vec3 suityourself$noAirControl(Vec3 input) {
-        return (Object) this instanceof LocalPlayer player && PhysicsHarnessClient.drifting(player) ? Vec3.ZERO : input;
+        return (Object) this instanceof LocalPlayer player ? input.scale(PhysicsHarnessClient.airControl(player)) : input;
     }
 }

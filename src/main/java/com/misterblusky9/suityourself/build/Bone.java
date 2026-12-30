@@ -69,7 +69,13 @@ public enum Bone implements StringRepresentable {
     WAIST_BACK(Part.BODY, 0.0, 10.0, 2.75, Facing.BACK),
     RIGHT_SOLE(Part.RIGHT_LEG, 0.0, 12.65, 0.0, Facing.DOWN),
     LEFT_SOLE(Part.LEFT_LEG, 0.0, 12.65, 0.0, Facing.DOWN),
-    HAND(Part.HAND, 0.0, 0.0, 0.0, Facing.FRONT, 3, 3, 3),
+    HAND(Part.HAND, 0.0, -1.0, 0.0, Facing.FRONT),
+    TOOL_HARD_POINT(Part.HAND, 0.0, -1.0, 0.0, Facing.UP),
+    GUN_NECK(Part.HAND, 0.0, -1.0, 0.0, Facing.FRONT, 2, 1, 5),
+    GUN_HARD_POINT(Part.HAND, 0.0, -1.0, 0.0, Facing.UP),
+    SHIELD_GRIP(Part.HAND, 0.0, -1.0, 0.0, Facing.FRONT, 2, 6, 6),
+    SHIELD_HARD_POINT(Part.HAND, 0.0, -1.0, 0.0, Facing.FRONT),
+    PIE_TIN(Part.HAND, 0.0, -1.0, 0.0, Facing.FRONT, 12, 1, 12),
     HARD_POINT(Part.BODY, 0.0, 0.0, 0.0, Facing.FRONT);
 
     public enum Part { HEAD, BODY, RIGHT_ARM, LEFT_ARM, RIGHT_LEG, LEFT_LEG, HAND }
@@ -125,11 +131,20 @@ public enum Bone implements StringRepresentable {
     }
 
     public boolean primary() {
-        return this == HEAD || this == HAND || this == HARD_POINT;
+        return this == HEAD || this == HAND || this == GUN_NECK || this == SHIELD_GRIP || this == PIE_TIN
+                || this == HARD_POINT;
     }
 
     public boolean spot() {
         return !primary();
+    }
+
+    public boolean hardPoint() {
+        return spot() || this == HARD_POINT;
+    }
+
+    public boolean bodySpot() {
+        return spot() && part != Part.HAND;
     }
 
     public Vector3d centrePixels() {

@@ -2,9 +2,11 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.misterblusky9.suityourself.compat.create.mixin",
-  "plugin": "com.misterblusky9.suityourself.compat.create.CreateMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ActuatorRestoreMixin",
+    "LinearActuatorAccessor",
+    "PistonRestoreMixin",
     "SchematicPlaceDummyMixin",
     "SkullCapCardboardStealthMixin",
     "SchematicExportHatMixin",
@@ -13,8 +15,11 @@
   "client": [
     "CardboardArmorHatDisguiseMixin",
     "DepotHatRenderMixin",
+    "GoggleTargetMixin",
+    "HatContraptionPartsMixin",
     "HatDisguiseShadowMixin",
-    "SchematicHandlerHatMixin"
+    "SchematicHandlerHatMixin",
+    "SelfSensorScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

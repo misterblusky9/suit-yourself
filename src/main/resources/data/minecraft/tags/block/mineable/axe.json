@@ -1,0 +1,25 @@
+{
+  "values": [
+    {
+      "id": "suityourself:self_sensor",
+      "required": false
+    },
+    {
+      "id": "suityourself:keybind_link",
+      "required": false
+    },
+    {
+      "id": "suityourself:suit_controller_blank",
+      "required": false
+    },
+    {
+      "id": "suityourself:suit_controller",
+      "required": false
+    },
+    {
+      "id": "suityourself:pose_driver",
+      "required": false
+    },
+    "suityourself:blueprinting_table"
+  ]
+}

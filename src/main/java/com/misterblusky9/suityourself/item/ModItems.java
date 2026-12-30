@@ -2,11 +2,14 @@ package com.misterblusky9.suityourself.item;
 
 import com.misterblusky9.suityourself.SuitYourself;
 import com.misterblusky9.suityourself.block.ModBlocks;
+import com.misterblusky9.suityourself.build.Handle;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
@@ -40,6 +43,33 @@ public final class ModItems {
 
     public static final DeferredItem<HardPointItem> HARD_POINT = ITEMS.register(
             "hard_point", () -> new HardPointItem(new Item.Properties()));
+
+    public static final DeferredItem<HandleItem> TOOL_HANDLE = handle("tool_handle", Handle.TOOL, "stripped_spruce_log");
+
+    public static final DeferredItem<HandleItem> GUN_HANDLE = handle("gun_handle", Handle.GUN, "spruce_planks");
+
+    public static final DeferredItem<HandleItem> SHIELD_HANDLE = ITEMS.register(
+            "shield_handle", () -> new HandleItem(Handle.SHIELD, new Item.Properties().stacksTo(1)));
+
+    public static final DeferredItem<PieTinItem> PIE_TIN = ITEMS.register(
+            "pie_tin", () -> new PieTinItem(new Item.Properties().stacksTo(1)));
+
+    private static DeferredItem<HandleItem> handle(String name, Handle handle, String wood) {
+        return ITEMS.register(name, () -> new HandleItem(handle, new Item.Properties().stacksTo(1)
+                .component(ModDataComponents.WOOD.get(), ResourceLocation.withDefaultNamespace(wood))));
+    }
+
+    public static final DeferredItem<BlockItem> BLUEPRINTING_TABLE = ITEMS.register(
+            "blueprinting_table", () -> new BlockItem(ModBlocks.BLUEPRINTING_TABLE.get(), new Item.Properties()));
+
+    public static final DeferredItem<BlockItem> ANDESITE_SCOPE = ITEMS.register(
+            "andesite_scope", () -> new BlockItem(ModBlocks.ANDESITE_SCOPE.get(), new Item.Properties()));
+
+    public static final DeferredItem<BlockItem> BRASS_SCOPE = ITEMS.register(
+            "brass_scope", () -> new BlockItem(ModBlocks.BRASS_SCOPE.get(), new Item.Properties()));
+
+    public static final DeferredItem<HeldBuildItem> HELD_BUILD = ITEMS.register(
+            "held_build", () -> new HeldBuildItem(new Item.Properties().stacksTo(1)));
 
     public static final DeferredHolder<ArmorMaterial, ArmorMaterial> SKULL_CAP_MATERIAL = ARMOR_MATERIALS.register(
             "skull_cap", () -> {
@@ -87,6 +117,12 @@ public final class ModItems {
     public static final DeferredItem<PhysicsHarnessItem> PHYSICS_HARNESS = ITEMS.register(
             "physics_harness", () -> new PhysicsHarnessItem(PHYSICS_HARNESS_MATERIAL,
                     new Item.Properties().durability(ArmorItem.Type.CHESTPLATE.getDurability(5))));
+
+    static {
+        ITEMS.addAlias(SuitYourself.id("gun_handle_b"), SuitYourself.id("gun_handle"));
+        ITEMS.addAlias(SuitYourself.id("gun_handle_c"), SuitYourself.id("gun_handle"));
+        ITEMS.addAlias(SuitYourself.id("pivot_block"), ResourceLocation.withDefaultNamespace("oak_planks"));
+    }
 
     private ModItems() {}
 }

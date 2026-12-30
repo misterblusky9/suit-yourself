@@ -21,6 +21,9 @@ config="suityourself.create.mixins.json"
 config="suityourself.simulated.mixins.json"
 
 [[mixins]]
+config="suityourself.jade.mixins.json"
+
+[[mixins]]
 config="suityourself.vista.mixins.json"
 
 [[mixins]]
@@ -31,6 +34,12 @@ config="suityourself.accessories.mixins.json"
 
 [[mixins]]
 config="suityourself.propulsion.mixins.json"
+
+[[mixins]]
+config="suityourself.createbigcannons.mixins.json"
+
+[[mixins]]
+config="suityourself.pocket.mixins.json"
 
 [[dependencies.${mod_id}]]
 modId="neoforge"
@@ -62,22 +71,29 @@ side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="create"
-type="optional"
+type="required"
 versionRange="[6.0.10,6.1)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="simulated"
-type="optional"
+type="required"
 versionRange="[1.3.3,1.4)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="aeronautics"
-type="optional"
+type="required"
 versionRange="[1.3.3,1.4)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="pehkui"
+type="required"
+versionRange="[3.8.3,)"
 ordering="AFTER"
 side="BOTH"
 
@@ -93,6 +109,14 @@ modId="accessories"
 type="optional"
 versionRange="[1.1.0-beta.54+1.21.1,)"
 ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="livingdiagrams"
+type="incompatible"
+reason="Living Diagrams is part of Suit Yourself"
+versionRange="*"
+ordering="NONE"
 side="BOTH"
 
 [[dependencies.${mod_id}]]

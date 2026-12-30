@@ -1,0 +1,22 @@
+{
+  "type": "suityourself:handle",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "tag": "minecraft:wool"
+    },
+    {
+      "tag": "suityourself:handle_wood"
+    },
+    {
+      "item": "minecraft:wooden_sword"
+    },
+    {
+      "tag": "suityourself:handle_glue"
+    }
+  ],
+  "result": {
+    "id": "suityourself:tool_handle",
+    "count": 1
+  }
+}

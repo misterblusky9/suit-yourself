@@ -2,6 +2,7 @@ package com.misterblusky9.suityourself.block;
 
 import com.misterblusky9.suityourself.build.HatLocks;
 import com.misterblusky9.suityourself.client.HatStandScreen;
+import com.misterblusky9.suityourself.build.Bone;
 import com.misterblusky9.suityourself.build.BuildHostBlock;
 import com.misterblusky9.suityourself.build.BuildHostBlockEntity;
 import com.misterblusky9.suityourself.item.ModDataComponents;
@@ -182,6 +183,17 @@ public class HatStandBlock extends BuildHostBlock {
         if (!player.mayBuild() || HatLocks.locks(stand, player)) return true;
         if (level.isClientSide) HatStandScreen.open(pos);
         return true;
+    }
+
+    @Override
+    public BlockPos hostPos(BlockState state, BlockPos pos) {
+        return standPos(state, pos);
+    }
+
+    @Override
+    public @Nullable Bone.Part partAt(BuildHostBlockEntity host, BlockState state, Vec3 point) {
+        return holdsHead(state) && !state.getValue(ACTIVE) && host instanceof HatStandBlockEntity stand
+                && stand.onHead(point) ? Bone.Part.HEAD : null;
     }
 
     public BlockPos standPos(BlockState state, BlockPos pos) {

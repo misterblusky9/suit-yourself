@@ -6,22 +6,15 @@ import com.misterblusky9.pym.api.Hosted;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.misterblusky9.suityourself.compat.aeronautics.AeroPropellers;
 import com.simibubi.create.content.contraptions.ControlledContraptionEntity;
-import com.simibubi.create.content.contraptions.bearing.BearingBlock;
-import com.simibubi.create.content.contraptions.bearing.MechanicalBearingBlockEntity;
-import com.simibubi.create.content.contraptions.bearing.WindmillBearingBlockEntity;
-import com.simibubi.create.content.contraptions.piston.LinearActuatorBlockEntity;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.plot.PlotChunkHolder;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -37,6 +30,8 @@ import java.util.UUID;
 
 public final class HatNativeContraptions {
     private static final String ENTRIES = "entries";
+    private static final int WINDOW = 40;
+    private static final int PATIENCE = 40;
     private static final Map<UUID, Set<UUID>> KNOWN = new HashMap<>();
     private static final Map<UUID, Integer> RESUME = new HashMap<>();
     private static final Map<UUID, Long> LAST_TICK = new HashMap<>();
@@ -52,7 +47,7 @@ public final class HatNativeContraptions {
     }
 
     public static void started(UUID token) {
-        RESUME.put(token, 40);
+        RESUME.put(token, WINDOW + PATIENCE);
         KNOWN.remove(token);
         LAST_TICK.remove(token);
         SCANS.remove(token);
@@ -131,7 +126,7 @@ public final class HatNativeContraptions {
             entry.putBoolean("controlled", true);
             entry.putFloat("angle", controlled.getAngle(1.0F));
         }
-        if (AeroPropellers.LOADED) AeroPropellers.write(entity, entry);
+        AeroPropellers.write(entity, entry);
         if (full) {
             CompoundTag data = entity.saveWithoutId(new CompoundTag());
             data.putString("id", BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
@@ -154,10 +149,17 @@ public final class HatNativeContraptions {
         if (LAST_TICK.getOrDefault(token, Long.MIN_VALUE) == tick) return false;
         LAST_TICK.put(token, tick);
         int resume = RESUME.getOrDefault(token, 0);
-        if (resume > 0) {
-            if ((resume % 5) == 0) resumeBearings(root);
-            if (resume == 1) RESUME.remove(token);
-            else RESUME.put(token, resume - 1);
+        if (resume > WINDOW && HatContraptions.loaded(parts(root))) resume = WINDOW;
+        if (resume > WINDOW) {
+            RESUME.put(token, resume - 1);
+        } else if (resume > 0) {
+            if ((resume % 5) == 0) HatContraptions.resume(root, parts(root), resume == WINDOW);
+            if (resume == 1) {
+                RESUME.remove(token);
+                HatContraptions.settled(root, parts(root));
+            } else {
+                RESUME.put(token, resume - 1);
+            }
         }
 
         Set<UUID> sent = KNOWN.get(token);
@@ -180,30 +182,6 @@ public final class HatNativeContraptions {
                 PacketDistributor.sendToPlayer(viewer, payload);
         }
         return changed;
-    }
-
-    private static void resumeBearings(ServerSubLevel root) {
-        for (ServerSubLevel part : parts(root)) {
-            for (PlotChunkHolder holder : part.getPlot().getLoadedChunks()) {
-                for (BlockEntity blockEntity : List.copyOf(holder.getChunk().getBlockEntities().values())) {
-                    if (blockEntity.isRemoved()) continue;
-                    if (blockEntity instanceof MechanicalBearingBlockEntity bearing) {
-                        if (bearing.getMovedContraption() != null) continue;
-                        if (!(bearing.getBlockState().getBlock() instanceof BearingBlock)) continue;
-                        Direction facing = bearing.getBlockState().getValue(BearingBlock.FACING);
-                        BlockPos ahead = bearing.getBlockPos().relative(facing);
-                        if (part.getLevel().getBlockState(ahead).isAir()) continue;
-                        if (!(bearing instanceof WindmillBearingBlockEntity) && bearing.getSpeed() == 0) continue;
-                        if (bearing.isRunning()) bearing.disassemble();
-                        bearing.assemble();
-                    } else if (blockEntity instanceof LinearActuatorBlockEntity actuator
-                            && actuator.movedContraption == null && actuator.getSpeed() != 0) {
-                        actuator.running = false;
-                        actuator.assembleNextTick = true;
-                    }
-                }
-            }
-        }
     }
 
     private HatNativeContraptions() {}

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "suityourself:block/blueprinting_table"
+    },
+    "facing=east": {
+      "model": "suityourself:block/blueprinting_table",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "suityourself:block/blueprinting_table",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "suityourself:block/blueprinting_table",
+      "y": 270
+    }
+  }
+}

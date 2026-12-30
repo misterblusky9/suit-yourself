@@ -84,8 +84,9 @@ jobs:
           dependencies: |
             pym(required){modrinth:UcroN4fZ}
             sable(required){modrinth:T9PomCSv}
-            create(optional){modrinth:LNytGWDc}
-            create-aeronautics(optional){modrinth:oWaK0Q19}
+            create(required){modrinth:LNytGWDc}
+            create-aeronautics(required){modrinth:oWaK0Q19}
+            pehkui(required){modrinth:t5W7Jfwy}
             pocket(optional){modrinth:KbwNRCY7}
             curios(optional){modrinth:vvuO3ImH}
             accessories(optional){modrinth:jtmvUHXj}

@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.misterblusky9.suityourself.shots.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "HiddenWindowMixin",
+    "DeafMouseMixin",
+    "DeafKeyboardMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

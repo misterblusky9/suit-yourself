@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "suityourself:hat_dummy"
+    "suityourself:hat_dummy",
+    "suityourself:hard_point",
+    "suityourself:shafted_hard_point"
   ]
 }

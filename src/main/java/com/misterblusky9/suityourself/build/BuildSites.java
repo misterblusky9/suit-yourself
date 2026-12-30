@@ -18,6 +18,7 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelOccupancySavedData;
+import com.misterblusky9.pym.api.PlotEntities;
 import com.misterblusky9.pym.api.Plots;
 import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
@@ -79,11 +80,16 @@ public final class BuildSites {
 
     private static final Map<UUID, Site> SITES = new HashMap<>();
     private static final Set<UUID> UNLOADING = new HashSet<>();
+    private static final Map<UUID, BuildGlide> GLIDES = new HashMap<>();
     private static final Map<UUID, Long> CLAIMED = new HashMap<>();
     private static final long CLAIM_GRACE_TICKS = 40L;
     private static final Map<UUID, Set<UUID>> PUBLISHED = new HashMap<>();
     private static final Map<UUID, Long> RETRY = new HashMap<>();
+    private static final Set<UUID> SPLIT = new HashSet<>();
     private static final int RETRY_TICKS = 100;
+    private record Clone(List<UUID> tokens, long at) {}
+    private static final Map<UUID, Clone> CLONES = new HashMap<>();
+    private static final long CLONE_TICKS = 1200L;
 
     static void replaced(ServerSubLevel before, ServerSubLevel after) {
         SITES.replaceAll((token, site) -> site.hat() == before ? new Site(after, site.host(), site.index()) : site);
@@ -107,6 +113,7 @@ public final class BuildSites {
                 ServerSubLevel part = Detached.find(id);
                 if (part != null) Detached.broke(part);
             }
+            SPLIT.add(token);
             return;
         }
         if (build) tryHost(token, hat);
@@ -135,9 +142,18 @@ public final class BuildSites {
         return folded;
     }
 
+    public static void wake(ServerLevel level, BlockPos pos) {
+        UUID token = token(Sable.HELPER.getContaining(level, pos));
+        ServerSubLevel hat = token == null ? null : live(token);
+        if (hat == null || Hosted.isRoot(hat) || siteOf(hat) == null) return;
+        RETRY.remove(token);
+        tryHost(token, hat);
+    }
+
     static void tryHost(UUID token, ServerSubLevel hat) {
         long now = hat.getLevel().getGameTime();
         if (RETRY.getOrDefault(token, 0L) > now) return;
+        if (SPLIT.remove(token)) prune(hat.getLevel(), token, hat);
         if (Hosted.host(hat) == null) RETRY.put(token, now + RETRY_TICKS);
         else SuitYourselfApi.each(extension -> extension.hosted(token));
     }
@@ -219,6 +235,9 @@ public final class BuildSites {
                 Detached.rules(child, Rules.EDITABLE);
             }
             opened.relink();
+            opened.relinked(saved);
+        } else if (hat != null && from != level) {
+            moveRiders(from, level, saved);
         }
         if (hat != null && from != level) {
             storage.remove(token);
@@ -227,9 +246,50 @@ public final class BuildSites {
         return hat;
     }
 
+    private static void moveRiders(ServerLevel from, ServerLevel level, CompoundTag saved) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) return;
+        for (Tag entry : saved.getList(CHILDREN, Tag.TAG_COMPOUND)) {
+            CompoundTag rider = (CompoundTag) entry;
+            CompoundTag plot = rider.getCompound("plot");
+            int x = plot.getInt("plot_x");
+            int z = plot.getInt("plot_z");
+            int[] slot = Plots.free(container, x, z);
+            if (slot == null) continue;
+            stamp(from, rider);
+            CompoundTag old = plot.copy();
+            Plots.rebase(plot, from, level, slot[0], slot[1]);
+            reserve(level, slot[0], slot[1]);
+            release(from, old);
+        }
+    }
+
     public static @Nullable ItemStack duplicate(ServerLevel level, ItemStack source) {
-        UUID token = BuildHostBlockEntity.token(source);
-        if (token == null || !current(level, token, source)) return null;
+        List<Bone> bones = Pieces.built(source);
+        if (bones.isEmpty()) return null;
+        for (Bone bone : bones) if (!current(level, Pieces.token(source, bone), source, bone)) return null;
+        ItemStack result = source.copyWithCount(1);
+        List<UUID> made = new ArrayList<>();
+        for (Bone bone : bones) {
+            UUID fresh = copyBuild(level, Pieces.token(source, bone));
+            if (fresh == null) {
+                for (UUID clone : made) discardOne(level, clone);
+                return null;
+            }
+            made.add(fresh);
+            Pieces.retoken(result, bone, fresh, epoch(level, fresh));
+        }
+        for (UUID clone : made) {
+            ServerLevel stored = storedIn(level, clone);
+            if (stored != null) HatStorage.getOrLoad(stored).remember(clone, result, level.registryAccess());
+        }
+        long now = level.getGameTime();
+        CLONES.values().removeIf(clone -> now - clone.at() > CLONE_TICKS || now < clone.at());
+        CLONES.put(Pieces.lead(result), new Clone(List.copyOf(made), now));
+        return result;
+    }
+
+    private static @Nullable UUID copyBuild(ServerLevel level, UUID token) {
         save(token);
         CarriedBuilds.flush(token);
         ServerLevel from = storedIn(level, token);
@@ -238,21 +298,25 @@ public final class BuildSites {
         CompoundTag copy = storage.getCopy(token);
         if (copy == null) return null;
         stamp(from, copy);
-        if (!relocate(from, copy.getCompound("plot"))) return null;
+        if (!copyPlot(from, copy.getCompound("plot"))) return null;
         copy.putUUID("uuid", UUID.randomUUID());
         for (Tag entry : copy.getList(CHILDREN, Tag.TAG_COMPOUND)) {
             CompoundTag rider = (CompoundTag) entry;
             stamp(from, rider);
-            if (!relocate(from, rider.getCompound("plot"))) return null;
+            if (!copyPlot(from, rider.getCompound("plot"))) return null;
             rider.putUUID("uuid", UUID.randomUUID());
         }
         UUID fresh = UUID.randomUUID();
         storage.put(fresh, copy);
-        ItemStack result = source.copyWithCount(1);
-        BuildHostBlockEntity.retoken(result, fresh);
-        BuildHostBlockEntity.stampEpoch(result, storage.epoch(fresh));
-        storage.remember(fresh, result, level.registryAccess());
-        return result;
+        return fresh;
+    }
+
+    private static boolean copyPlot(ServerLevel level, CompoundTag plot) {
+        int x = plot.getInt("plot_x");
+        int z = plot.getInt("plot_z");
+        if (!relocate(level, plot)) return false;
+        PlotEntities.copy(level, x, z, plot);
+        return true;
     }
 
     private static boolean relocate(ServerLevel level, CompoundTag plot) {
@@ -272,14 +336,28 @@ public final class BuildSites {
     }
 
     public static void discardClone(ServerLevel level, UUID token) {
+        Clone clone = CLONES.remove(token);
+        if (clone == null) {
+            discardOne(level, token);
+            return;
+        }
+        for (UUID part : clone.tokens()) discardOne(level, part);
+    }
+
+    private static void discardOne(ServerLevel level, UUID token) {
         ServerLevel from = storedIn(level, token);
         if (from == null || live(token) != null || CarriedBuilds.holds(token)) return;
         HatStorage storage = HatStorage.getOrLoad(from);
         CompoundTag saved = storage.peek(token);
         if (saved == null) return;
-        release(from, saved.getCompound("plot"));
-        for (Tag entry : saved.getList(CHILDREN, Tag.TAG_COMPOUND)) release(from, ((CompoundTag) entry).getCompound("plot"));
+        discardPlot(from, saved.getCompound("plot"));
+        for (Tag entry : saved.getList(CHILDREN, Tag.TAG_COMPOUND)) discardPlot(from, ((CompoundTag) entry).getCompound("plot"));
         storage.remove(token);
+    }
+
+    private static void discardPlot(ServerLevel level, CompoundTag plot) {
+        PlotEntities.clear(level, plot);
+        release(level, plot);
     }
 
     public static void release(ServerLevel level, CompoundTag plot) {
@@ -413,12 +491,14 @@ public final class BuildSites {
         HatStorage storage = HatStorage.getOrLoad(hat.getLevel());
         if (!storage.edit(token, saved -> {
             saved.put("plot", hat.getPlot().save());
+            Detached.storeName(saved, hat);
             saved.remove(LINKED);
             saved.put(CHILDREN, riders(hat, false));
             SuitYourselfApi.each(extension -> extension.store(saved, hat));
         })) {
             CompoundTag saved = payload(hat);
             saved.put(CHILDREN, riders(hat, false));
+            SuitYourselfApi.each(extension -> extension.store(saved, hat));
             storage.put(token, saved);
         }
         BuildHostBlockEntity.Site site = siteOf(hat);
@@ -438,6 +518,7 @@ public final class BuildSites {
             CompoundTag rider = new CompoundTag();
             rider.putUUID("uuid", child.getUniqueId());
             rider.put("plot", mirror ? Detached.mirrorPlot(child) : child.getPlot().save());
+            Detached.storeName(rider, child);
             rider.put("relative", Detached.savePose(relative));
             list.add(rider);
         }
@@ -445,6 +526,7 @@ public final class BuildSites {
             CompoundTag rider = new CompoundTag();
             rider.putUUID("uuid", member.getUniqueId());
             rider.put("plot", mirror ? Detached.mirrorPlot(member) : member.getPlot().save());
+            Detached.storeName(rider, member);
             rider.put("relative", Detached.savePose(Hosted.relative(hat, member)));
             list.add(rider);
         }
@@ -468,10 +550,11 @@ public final class BuildSites {
             Detached.rules(child, Rules.EDITABLE);
         }
         opened.relink();
+        opened.relinked(saved);
         return true;
     }
 
-    private static void stamp(ServerLevel level, CompoundTag part) {
+    public static void stamp(ServerLevel level, CompoundTag part) {
         if (part.contains(LINKED, Tag.TAG_COMPOUND) || !part.hasUUID("uuid")) return;
         BlockPos corner = Plots.corner(level, part.getCompound("plot"));
         if (corner == null) return;
@@ -506,6 +589,7 @@ public final class BuildSites {
 
         private final List<ServerSubLevel> linked = new ArrayList<>();
         private final Map<UUID, Relinks.Target> moved = new HashMap<>();
+        private final Map<UUID, ServerSubLevel> known = new HashMap<>();
 
         void adopt(CompoundTag saved, ServerSubLevel part) {
             track(Link.of(from, saved), part);
@@ -515,6 +599,7 @@ public final class BuildSites {
             linked.add(part);
             BlockPos corner = Plots.corner(part);
             if (link == null || corner == null) return;
+            known.put(link.id(), part);
             moved.put(link.id(), new Relinks.Target(part.getUniqueId(), corner.subtract(link.corner())));
         }
 
@@ -522,11 +607,16 @@ public final class BuildSites {
             Relinks.relink(linked, moved);
         }
 
+        void relinked(CompoundTag saved) {
+            SuitYourselfApi.each(extension -> extension.relinked(level, saved, known));
+        }
+
         @Nullable ServerSubLevel open(CompoundTag saved, CompoundTag plot) {
             Link link = Link.of(from, saved);
             int[] home = {plot.getInt("plot_x"), plot.getInt("plot_z")};
             ServerSubLevel part = Detached.open(level, saved.getUUID("uuid"), plot, from);
             if (part == null) return null;
+            Detached.restoreName(saved, part);
             track(link, part);
             parts.add(part);
             homes.add(home);
@@ -584,6 +674,7 @@ public final class BuildSites {
         UNLOADING.remove(token);
         PUBLISHED.remove(token);
         RETRY.remove(token);
+        SPLIT.remove(token);
         ServerSubLevel live = live(token);
         if (live != null) CarriedBuilds.unseat(live);
         if (live != null && Hosted.isRoot(live)) live = Hosted.unhost(live);
@@ -594,6 +685,7 @@ public final class BuildSites {
         save(token);
         Site site = SITES.remove(token);
         if (site == null) return;
+        SuitYourselfApi.each(extension -> extension.closing(site.hat()));
         for (ServerSubLevel child : Detached.children(site.hat())) Detached.close(child);
         Detached.close(site.hat());
     }
@@ -610,17 +702,22 @@ public final class BuildSites {
         if (hosted == null || !isAttached(hosted)) return false;
         List<ServerSubLevel> bodies = new ArrayList<>();
         for (UUID id : riders) {
-            if (container.getSubLevel(id) instanceof ServerSubLevel rider && !rider.isRemoved()) bodies.add(rider);
+            if (!(container.getSubLevel(id) instanceof ServerSubLevel rider) || !Hosted.adoptable(hosted, rider)) return false;
+            bodies.add(rider);
         }
         ServerSubLevel small = container.getSubLevel(smallId) instanceof ServerSubLevel live ? live : null;
         if (small == null || !bodies.contains(small)) return false;
+        Pose3d frame = new Pose3d(hosted.logicalPose());
+        Pose3d loose = new Pose3d(small.logicalPose());
         snap(small, target, weldOrientation, smallAnchor, targetAnchor, bodies);
-        boolean mounted = false;
-        for (ServerSubLevel body : bodies) {
-            boolean adopted = Hosted.adopt(hosted, body);
-            if (body == small) mounted = adopted;
-        }
-        return mounted;
+        long now = target.getLevel().getGameTime();
+        BuildGlide glide = BuildGlide.between(frame, loose, small.logicalPose(), smallAnchor, now);
+        GLIDES.values().removeIf(old -> !old.runs(now));
+        for (ServerSubLevel body : bodies) GLIDES.put(body.getUniqueId(), glide);
+        for (ServerSubLevel body : bodies) Hosted.adopt(hosted, body);
+        UUID token = token(hosted);
+        if (token != null) publishHosted(token, hosted, PUBLISHED.computeIfAbsent(token, ignored -> new HashSet<>()));
+        return true;
     }
 
     private static void snap(ServerSubLevel small, ServerSubLevel target, Quaterniondc weldOrientation,
@@ -647,6 +744,7 @@ public final class BuildSites {
     public static void forget(UUID token) {
         PUBLISHED.remove(token);
         RETRY.remove(token);
+        SPLIT.remove(token);
         UNLOADING.remove(token);
         SITES.remove(token);
     }
@@ -699,7 +797,13 @@ public final class BuildSites {
         CompoundTag children;
         if (SITES.containsKey(token) || !Hosted.members(hat).isEmpty()) {
             children = new CompoundTag();
-            children.put(CHILDREN, riders(hat, true));
+            ListTag riders = riders(hat, true);
+            for (Tag entry : riders) {
+                CompoundTag rider = (CompoundTag) entry;
+                BuildGlide glide = GLIDES.get(rider.getUUID("uuid"));
+                if (glide != null && glide.runs(hat.getLevel().getGameTime())) rider.put(BuildGlide.KEY, glide.save());
+            }
+            children.put(CHILDREN, riders);
         } else {
             children = mirrorChildren(hat.getLevel(), token);
         }
@@ -708,6 +812,28 @@ public final class BuildSites {
         SuitYourselfApi.each(extension -> extension.snapshot(children, hat));
         SuitYourselfApi.each(extension -> extension.stamp(children, hat.getUserDataTag()));
         return new BuildMirrorPayload(token, Detached.mirrorPlot(hat), children);
+    }
+
+    public static BuildMirrorPayload storedMirror(ServerLevel level, UUID token) {
+        ServerLevel stored = storedIn(level, token);
+        CompoundTag saved = stored == null ? null : HatStorage.getOrLoad(stored).getCopy(token);
+        if (saved == null) return new BuildMirrorPayload(token, new CompoundTag(), new CompoundTag());
+        CompoundTag plot = saved.getCompound("plot");
+        name(saved);
+        CompoundTag children = mirrorChildren(level, token);
+        for (Tag entry : children.getList(CHILDREN, Tag.TAG_COMPOUND)) name((CompoundTag) entry);
+        if (stored != level) {
+            if (!Plots.view(saved.hasUUID("uuid") ? saved.getUUID("uuid") : token, plot, stored, level)) plot = new CompoundTag();
+            for (Tag entry : children.getList(CHILDREN, Tag.TAG_COMPOUND)) {
+                CompoundTag rider = (CompoundTag) entry;
+                Plots.view(rider.getUUID("uuid"), rider.getCompound("plot"), stored, level);
+            }
+        }
+        return new BuildMirrorPayload(token, plot, children);
+    }
+
+    private static void name(CompoundTag part) {
+        if (part.contains("display_name")) part.getCompound("plot").putString("display_name", part.getString("display_name"));
     }
 
     public static CompoundTag mirrorChildren(ServerLevel level, UUID token) {
@@ -732,7 +858,22 @@ public final class BuildSites {
     }
 
     public static boolean hasBuild(ServerSubLevel build) {
-        if (!Detached.children(build).isEmpty()) return true;
+        return holds(build, state -> !HatDummyBlock.isMount(state));
+    }
+
+    public static boolean hasMoreThanMount(ServerSubLevel build) {
+        return holds(build, state -> !HatDummyBlock.isDummy(state));
+    }
+
+    private static boolean holds(ServerSubLevel build, java.util.function.Predicate<BlockState> counts) {
+        return !Detached.children(build).isEmpty() || !Hosted.members(build).isEmpty() || blocks(build, counts);
+    }
+
+    public static boolean hasBlocks(ServerSubLevel build) {
+        return blocks(build, state -> !HatDummyBlock.isDummy(state));
+    }
+
+    private static boolean blocks(ServerSubLevel build, java.util.function.Predicate<BlockState> counts) {
         for (var holder : build.getPlot().getLoadedChunks()) {
             var chunk = holder.getChunk();
             for (var section : chunk.getSections()) {
@@ -741,12 +882,12 @@ public final class BuildSites {
                     for (int x = 0; x < 16; x++)
                         for (int z = 0; z < 16; z++) {
                             BlockState state = section.getBlockState(x, y, z);
-                            if (!state.isAir() && !state.is(ModBlocks.HAT_DUMMY.get()))
+                            if (!state.isAir() && counts.test(state))
                                 return true;
                         }
             }
         }
-        return !Hosted.members(build).isEmpty();
+        return false;
     }
 
     public static boolean hasStoredBuild(CompoundTag saved) {
@@ -762,7 +903,7 @@ public final class BuildSites {
                     if (id == null) continue;
                     var block = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(id);
                     if (!block.defaultBlockState().isAir()
-                            && block != ModBlocks.HAT_DUMMY.get()) return true;
+                            && !HatDummyBlock.isMount(block.defaultBlockState())) return true;
                 }
             }
         }
@@ -795,6 +936,7 @@ public final class BuildSites {
                 : dev.ryanhcode.sable.sublevel.storage.serialization.SubLevelSerializer.fullyLoad(level, serialized);
         if (physical == null) {
             ServerSubLevel restored = Detached.open(level, data.getUUID("uuid"), data.getCompound("plot"));
+            if (restored != null) Detached.restoreName(data, restored);
             SuitYourselfApi.each(extension -> extension.restore(restored, data));
             Site site = SITES.get(token);
             if (restored != null && site != null) track(token, restored, site.host(), site.index());
@@ -825,18 +967,28 @@ public final class BuildSites {
     public static @Nullable ServerSubLevel slice(UUID token, ServerSubLevel build, double scale) {
         ServerLevel level = build.getLevel();
         List<ServerSubLevel> riders = new ArrayList<>(Detached.children(build));
-        ServerSubLevel piece = assembleAll(level, build, scale);
+        double full = Math.max(Pym.scale().of(build), 1.0E-9D);
+        for (ServerSubLevel rider : riders)
+            rider.logicalPose().set(Detached.compose(build.logicalPose(), Detached.relative(rider)));
+        ServerSubLevel piece = assembleAll(level, build);
         if (piece == null) return null;
         copyAnchor(build, piece);
+        Map<ServerSubLevel, Double> pieces = new LinkedHashMap<>();
+        pieces.put(piece, scale);
         boolean kept = false;
         for (ServerSubLevel rider : riders) {
-            if (!blocks(level, rider).isEmpty() && assembleAll(level, rider,
-                    scale * Pym.scale().of(rider) / Math.max(Pym.scale().of(build), 1.0E-9D)) == null) {
-                kept = true;
-                continue;
+            if (!blocks(level, rider).isEmpty()) {
+                double goal = scale * Pym.scale().of(rider) / full;
+                ServerSubLevel part = assembleAll(level, rider);
+                if (part == null) {
+                    kept = true;
+                    continue;
+                }
+                pieces.put(part, goal);
             }
             Detached.discard(rider);
         }
+        pieces.forEach((part, goal) -> sizeSliced(level, part, goal));
         if (kept) return piece;
         forget(token);
         Detached.discard(build);
@@ -855,7 +1007,7 @@ public final class BuildSites {
         return blocks;
     }
 
-    private static @Nullable ServerSubLevel assembleAll(ServerLevel level, ServerSubLevel source, double scale) {
+    private static @Nullable ServerSubLevel assembleAll(ServerLevel level, ServerSubLevel source) {
         List<BlockPos> blocks = blocks(level, source);
         if (blocks.isEmpty()) return null;
         dev.ryanhcode.sable.companion.math.BoundingBox3ic bounds = source.getPlot().getBoundingBox();
@@ -867,7 +1019,10 @@ public final class BuildSites {
             Sable.LOGGER.error("Could not slice build {} into a sublevel", source.getUniqueId(), exception);
             return null;
         }
-        if (piece == null) return null;
+        return piece;
+    }
+
+    private static void sizeSliced(ServerLevel level, ServerSubLevel piece, double scale) {
         if (!Pym.resize().request(piece).scaleTo(scale).immediate().submit().accepted()) {
             Sable.LOGGER.error("Could not set sliced build {} to scale {}", piece.getUniqueId(), scale);
         }
@@ -875,7 +1030,6 @@ public final class BuildSites {
         ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
         if (container != null) container.physicsSystem().getPipeline().onStatsChanged(piece);
         PhysicsBodies.rebuildScaledCollider(piece);
-        return piece;
     }
 
     public static void follow(UUID token, ServerSubLevel hat, ServerLevel level, BlockPos host, int[] offset) {
@@ -936,7 +1090,7 @@ public final class BuildSites {
         Vector3d centre = new Vector3d(host.getX() + anchor.x, host.getY() + anchor.y, host.getZ() + anchor.z);
         Quaterniond orientation = new Quaterniond(site != null ? site.orientation() : block.orientation(state));
         ItemStack stack = site != null ? site.stack() : ItemStack.EMPTY;
-        double scale = gridScale(stack, bone);
+        double scale = site != null ? site.scale() : gridScale(stack, bone);
         SubLevel parent = Sable.HELPER.getContaining(level, host);
         if (parent != null && parent != hat) {
             Pose3dc parentPose = parent.logicalPose();
@@ -957,8 +1111,8 @@ public final class BuildSites {
 
     public static void wear(Pose3d pose, SubLevel hat, LivingEntity wearer, Vector3dc offset, ItemStack stack,
                             Bone bone, @Nullable HumanoidArm arm) {
-        pose.set(WearerRig.frame(WearerRig.State.of(wearer, 1.0F), bone, arm,
-                rotationPoint(hat, bone, offset, stack), gridScale(stack, bone)));
+        pose.set(HeldBuilds.frame(WearerRig.State.of(wearer, 1.0F), stack, bone, arm,
+                rotationPoint(hat, bone, offset, stack)));
     }
 
     public static void hold(SubLevel hat, Vector3dc position, Quaterniond orientation, ItemStack headwear) {
@@ -976,6 +1130,8 @@ public final class BuildSites {
     public static double gridScale(ItemStack stack, Bone bone) {
         if (bone == Bone.HEAD) return scale(stack);
         if (bone == Bone.HAND) return SUIT_SCALE;
+        Handle handle = bone.part() == Bone.Part.HAND ? Handle.of(stack) : null;
+        if (handle != null) return handle.scale() * handle.size(bone);
         return HardPointItem.SCALE;
     }
 

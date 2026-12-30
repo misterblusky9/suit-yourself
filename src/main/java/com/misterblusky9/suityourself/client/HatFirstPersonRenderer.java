@@ -65,7 +65,7 @@ public final class HatFirstPersonRenderer {
             pose.scale(scale, scale, scale);
             Vector3d head = BuildSites.head(mirror, BuildSites.offsetVector(headwear), headwear);
             if (egg == HatStandBlockEntity.NameEgg.SPIN)
-                HatEggs.spin(pose, HatStandBlockEntity.spinMode(headwear), mirror, head, event.getPartialTick());
+                HatEggs.spin(pose, HatStandBlockEntity.spinMode(headwear), IconBox.of(BuildHostBlockEntity.token(headwear), mirror), head, event.getPartialTick());
             UUID token = BuildHostBlockEntity.token(headwear);
             remember(token, mirror, head, pose);
             HatRendering.drawHat(token, mirror, head, egg, headwear.hasFoil(), pose, buffers,
@@ -83,6 +83,10 @@ public final class HatFirstPersonRenderer {
     }
 
     private static void remember(@Nullable UUID token, ClientSubLevel mirror, Vector3d head, PoseStack pose) {
+        drawn = parts(token, mirror, head, pose);
+    }
+
+    public static List<Drawn> parts(@Nullable UUID token, ClientSubLevel mirror, Vector3d head, PoseStack pose) {
         Matrix4d clip = new Matrix4d(new Matrix4f(RenderSystem.getProjectionMatrix())
                 .mul(RenderSystem.getModelViewMatrix()).mul(pose.last().pose()));
         List<Drawn> parts = new ArrayList<>();
@@ -96,7 +100,7 @@ public final class HatFirstPersonRenderer {
                     .scale(relative.scale().x(), relative.scale().y(), relative.scale().z());
             parts.add(new Drawn(rider.mirror(), new Vector3d(relative.rotationPoint()), part));
         }
-        drawn = parts;
+        return parts;
     }
 
     private HatFirstPersonRenderer() {}

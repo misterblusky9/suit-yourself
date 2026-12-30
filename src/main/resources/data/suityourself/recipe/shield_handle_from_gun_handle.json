@@ -1,0 +1,13 @@
+{
+  "type": "suityourself:handle",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "suityourself:gun_handle"
+    }
+  ],
+  "result": {
+    "id": "suityourself:shield_handle",
+    "count": 1
+  }
+}
